@@ -38,7 +38,7 @@ Pipopiler/
 | Phase | Status |
 |---|---|
 | 1. Repo scaffold and publish | done |
-| 2. Model download and runtime check | runtime ready; model downloading |
+| 2. Model download and runtime check | done (model SHA256 verified) |
 | 3. Streaming server and tuning | todo |
 | 4. OpenClaw integration | todo |
 | 5. Prompt-cache persistence and autostart | todo |

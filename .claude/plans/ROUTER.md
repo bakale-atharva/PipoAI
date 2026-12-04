@@ -119,7 +119,21 @@ Update `openclaw/llamacpp.patch.json5`; `openclaw-apply.ps1` applies it.
 - **Gateway:** `openclaw config patch --dry-run`, then apply and restart the gateway.
 - **Revert:** update `openclaw/revert.patch.json5` to match.
 
+### Step 4 results (2026-12-04, done, commit beea77d)
+| Test | Result |
+|---|---|
+| fast "pong" (cold) | 16-17 s |
+| fast tool call (workspace) | 6 s |
+| code: PowerShell one-liner | 116 s, correct |
+| hard: bat-and-ball | 300 s, correct (5 cents) |
+| memory_search | works on the :8081 CPU embeddings server (nomic, ~0.35 GB RAM); index rebuilt; memory folder still empty |
+| web_search (DuckDuckGo) | **blocked**: DDG answers every request from Node (OpenClaw) with a bot challenge, on both html. and lite. endpoints; .NET requests pass. Not worked around (that would be evading bot detection). Lite fallback patch kept (`openclaw/ddg-lite-fallback.mjs`). Needs a provider decision: SearXNG (local), Parallel free MCP, or none. |
+
 ## Step 5: Smarter replies (beyond the right model)
+Status (2026-12-04): in progress.
+- Done: sampling per model (step 4); `AGENTS.md` hint (escalate with `/model hard|code`, never invent versions/dates when search fails); fast warm cache re-saved (23.6k tokens, 1.16 GB).
+- Found: the fast 4B model still answered "latest llama.cpp release" from memory (made up "v1.1.1") without calling `web_search`. The hint alone doesn't fix that; it needs working search plus maybe a stronger rule.
+- Left: check `/think low|medium|high` on hard (each ~5 min); save warm caches for code and hard (the service does it when idle).
 1. **Per-model sampling defaults**, from step 4.
 2. **Reasoning on demand.**
    - gpt-oss defaults to medium.

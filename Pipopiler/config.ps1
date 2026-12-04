@@ -18,7 +18,7 @@ $Pipo = [ordered]@{
     Host          = '127.0.0.1'
     Port          = 8080
     ModelsMax     = 1
-    DefaultModel  = 'phi-4-mini'   # loaded at startup; OpenClaw's default ("fast")
+    DefaultModel  = 'qwen3.5-4b'   # loaded at startup; OpenClaw's default ("fast")
 
     # Shared by every model (passed on the router command line; children inherit them).
     Parallel      = 1
@@ -38,28 +38,29 @@ $Pipo = [ordered]@{
 #   NCpuMoe 99 = all MoE experts stay in the mmap and stream from the SSD; 0 = whole model on GPU.
 #   Extra = additional llama-server flags for that model, as INI key = value.
 $Pipo.Models = [ordered]@{
-    'phi-4-mini' = [ordered]@{
-        Tier = 'fast'; Repo = 'unsloth/Phi-4-mini-instruct-GGUF'; File = 'Phi-4-mini-instruct-Q4_K_M.gguf'
-        Sha256 = '88c00229914083cd112853aab84ed51b87bdf6b9ce42f532d8c85c7c63b1730a'
-        Ctx = 24576; NCpuMoe = 0; KvType = 'q8_0'; Batch = 2048; UBatch = 1024
-        Extra = [ordered]@{ 'cache-reuse' = 256 }
-    }
-    'gpt-oss-20b' = [ordered]@{
-        Tier = 'hard'; Repo = 'ggml-org/gpt-oss-20b-GGUF'; File = 'gpt-oss-20b-MXFP4.gguf'
-        Sha256 = '27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901'
-        Ctx = 65536; NCpuMoe = 99; KvType = 'q8_0'; Batch = 4096; UBatch = 4096
-        # sliding-window attention: rewind only to checkpoints, so keep them dense
+    # Fast tier. Phi-4-mini was planned but failed the gate (0/6 tool calls: llama.cpp only has a
+    # "Generic" tool format for Phi, and it answered in prose). Qwen3.5-4B: 6/6, ~49 tok/s, ~1750 tok/s prompt.
+    # Already on disk via LM Studio. Hybrid attention like Qwen3.6: no --cache-reuse, dense checkpoints instead.
+    'qwen3.5-4b' = [ordered]@{
+        Tier = 'fast'; Repo = 'lmstudio-community/Qwen3.5-4B-GGUF'; File = 'Qwen3.5-4B-Q4_K_M.gguf'
+        Path = 'D:\.lmstudio\models\lmstudio-community\Qwen3.5-4B-GGUF\Qwen3.5-4B-Q4_K_M.gguf'
+        Sha256 = ''
+        Ctx = 32768; NCpuMoe = 0; KvType = 'q8_0'; Batch = 2048; UBatch = 512
         Extra = [ordered]@{ 'checkpoint-min-step' = 512; 'ctx-checkpoints' = 24 }
     }
     'qwen3-coder-30b-a3b' = [ordered]@{
         Tier = 'code'; Repo = 'unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF'; File = 'Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf'
         Sha256 = '2841aa314d916434860cfb8990347528dcdfe5c350dbcb9d1461dbee88ff2533'
-        Ctx = 65536; NCpuMoe = 99; KvType = 'q8_0'; Batch = 4096; UBatch = 4096
+        # Standard attention: the KV cache grows with context. 64k/q8 (~3 GB) spilled out of VRAM
+        # into shared RAM: 16 tok/s prompt, 0.48 gen. 32k/q4 fits (3.1 GB peak): 87 / 1.3 tok/s.
+        Ctx = 32768; NCpuMoe = 99; KvType = 'q4_0'; Batch = 4096; UBatch = 4096
         Extra = [ordered]@{ 'cache-reuse' = 256 }   # standard attention: prefix shifting works
     }
-    # Phase 1-6 model. Kept until the new tiers pass testing, then deleted.
+    # Hard tier (the phase 1-6 model). Phase 7 planned gpt-oss-20b here, but on this laptop it read
+    # prompts ~2x faster (~105 tok/s) yet generated 2-3x slower (0.9-1.1 vs 1.8-3.4 tok/s), even at
+    # 32k ctx or ub 2048 (SSD-bound, ~700 MB/s reads while generating). gpt-oss was removed.
     'qwen3.6-35b-a3b' = [ordered]@{
-        Tier = 'max'; Repo = 'ggml-org/Qwen3.6-35B-A3B-GGUF'; File = 'Qwen3.6-35B-A3B-Q4_K_M.gguf'
+        Tier = 'hard'; Repo = 'ggml-org/Qwen3.6-35B-A3B-GGUF'; File = 'Qwen3.6-35B-A3B-Q4_K_M.gguf'
         Sha256 = 'f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8'
         Ctx = 65536; NCpuMoe = 99; KvType = 'q8_0'; Batch = 4096; UBatch = 4096
         # hybrid recurrent layers: no --cache-reuse; dense checkpoints so new sessions reuse the prefix
@@ -67,7 +68,7 @@ $Pipo.Models = [ordered]@{
     }
 }
 
-foreach ($m in $Pipo.Models.Values) { $m.Path = Join-Path $Pipo.ModelsDir $m.File }
+foreach ($m in $Pipo.Models.Values) { if (-not $m.Path) { $m.Path = Join-Path $Pipo.ModelsDir $m.File } }
 function Get-PipoModel([string]$Id) {
     if (-not $Id) { $Id = $Pipo.DefaultModel }
     # accept a tier name too (fast / hard / code / max)

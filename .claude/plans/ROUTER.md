@@ -70,6 +70,27 @@ For each alias:
 - **Phi-4-mini must pass the tool-call test several times in a row.** If it doesn't, use Qwen3.5-4B Q4_K_M instead. Its GGUF is already in LM Studio's models folder, so no download is needed: point the `fast` preset at that file. I'll report which one passed.
 - **gpt-oss-20b should generate at least as fast as Qwen3.6** (~1.5 tok/s). Record the result either way.
 
+### Step 3 results (2026-12-04, LM Studio closed, 2k-token prompt, 64 generated tokens)
+| Model | Tool calls | Prompt tok/s | Gen tok/s | Switch-in time | Decision |
+|---|---|---|---|---|---|
+| Phi-4-mini Q4_K_M | **0/6** (prose, no calls) | 54 | 6 (VRAM spill at 24k ctx) | — | ❌ dropped, file deleted |
+| **Qwen3.5-4B Q4_K_M** (LM Studio's file) | 6/6 | ~1,750 | **~49** | ~8 s | ✅ **fast**, default |
+| gpt-oss-20b MXFP4 | 3/3 | 102–128 | 0.85–1.1 | ~50 s | ❌ dropped (SSD-bound gen), file deleted |
+| Qwen3-Coder-30B UD-Q4_K_XL, 64k q8 | 3/3 | 16 | 0.48 | ~26 s | KV spilled out of VRAM |
+| **Qwen3-Coder-30B, 32k q4_0** | 3/3 | 87–89 | **1.3** | ~26 s | ✅ **code** |
+| **Qwen3.6-35B Q4_K_M** | ✅ (phase 4) | 42–53 | **1.8–3.4** | — | ✅ **hard** (kept; the plan to delete it was reversed) |
+
+- **Lessons:**
+  - LM Studio's GUI used ~2.4 GB of RAM. Closing it took gpt-oss generation from 0.7 to 1.1 tok/s.
+  - For a standard-attention model on a 4 GB card, the KV cache must fit next to the dense weights, or Windows spills it to shared memory, which is 5× slower.
+- **Final tiers:**
+
+  | Tier | Model |
+  |---|---|
+  | fast | `qwen3.5-4b` |
+  | code | `qwen3-coder-30b-a3b` |
+  | hard | `qwen3.6-35b-a3b` |
+
 ## Step 4: OpenClaw wiring
 Update `openclaw/llamacpp.patch.json5`; `openclaw-apply.ps1` applies it.
 

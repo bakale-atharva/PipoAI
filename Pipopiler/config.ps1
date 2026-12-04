@@ -32,6 +32,11 @@ $Pipo = [ordered]@{
     UBatchSize    = 4096
     KvCacheType   = 'q8_0'      # drop to q4_0 if VRAM is short
     GpuLayers     = 99          # all dense layers on GPU
+    # Hybrid (recurrent) layers can only rewind to saved checkpoints. Default spacing is
+    # >= 8192 tokens, so a new session sharing ~8.7k tokens could reuse only ~4.8k.
+    CheckpointMinStep = 512
+    CtxCheckpoints    = 24
+    CacheRamMiB       = 1024    # host-RAM prompt cache; default 8192 MiB competes with expert pages
 
     # Phase 3 tuning
     NCpuMoe       = 99          # tuned: all experts on CPU/mmap; dense+KV already use 3.75 of 4 GB VRAM

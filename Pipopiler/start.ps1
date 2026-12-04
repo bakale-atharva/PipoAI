@@ -29,6 +29,8 @@ $argv = @(
     '-b', $Pipo.BatchSize, '-ub', $Pipo.UBatchSize,
     '-t', $Pipo.Threads, '-tb', $Pipo.BatchThreads,
     # (no --cache-reuse: unsupported for this hybrid-attention model; plain prefix caching still works)
+    '--checkpoint-min-step', $Pipo.CheckpointMinStep, '--ctx-checkpoints', $Pipo.CtxCheckpoints,
+    '--cache-ram', $Pipo.CacheRamMiB,
     '--jinja', '--metrics',
     '--slot-save-path', $Pipo.KvCacheDir
 )

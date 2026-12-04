@@ -41,7 +41,7 @@ Pipopiler/
 | 2. Model download and runtime check | done (model SHA256 verified) |
 | 3. Streaming server and tuning | done |
 | 4. OpenClaw integration | done |
-| 5. Prompt-cache persistence and autostart | todo |
+| 5. Prompt-cache persistence and autostart | done |
 | 6. Knowledge graph (optional) | decide after phase 3–5 numbers |
 
 ## Model and runtime
@@ -118,6 +118,27 @@ Q4_K_M is the default because replies are what you wait for in every turn. The c
 - **New sessions reuse the cached prefix.** The system prompt is identical across sessions, so while the server stays up, a new session only processes ~400 tokens (~1.5 min total). A full cold read happens only after a server restart; phase 5 persists the cache to cover that.
 - **Even a small prompt costs a pass over the experts.** A few hundred new tokens still take ~60–70 s, because each batch has to touch the experts on the SSD.
 - **Batch 4608 made no difference** for the cold start, and 5120 hurt generation, so 4096 stays.
+
+## Prompt-cache persistence and autostart (phase 5)
+
+**`warm-cache.ps1 -Save / -Restore / -Info`** writes slot 0's KV cache to `kvcache/openclaw-prefix.bin`, or reads it back, using llama-server's `/slots/0?action=save|restore`.
+- For this model the file is 406 MB.
+- Saving takes ~2 s and restoring ~0.5 s.
+- The file also stores the hybrid model's 4 context checkpoints. That's what lets a *new* session reuse the shared system-prompt part even though the saved slot ended with a different conversation.
+
+**`pipopiler-service.ps1`** is the background service, started at login by `Startup\Pipopiler.cmd` (`install-autostart.ps1`; `-Remove` uninstalls it). On start it:
+1. starts LM Studio's headless server and the embedding model;
+2. starts `llama-server`;
+3. restores the saved cache.
+
+After that it checks every 5 minutes. It restarts the server if it died, and re-saves the cache when the slot changed and is idle, at most once per hour. That cap limits SSD writes to ≤ ~10 GB/day in the worst case. A single instance is enforced with a mutex, and the log is `logs/service.log`.
+
+**When the saved cache goes stale:** OpenClaw keeps date, time and session info out of the system prompt (they go in the per-turn user message), so the saved prefix survives restarts and new days. It goes stale only when the system prompt itself changes: edits to workspace files like `MEMORY.md` / `USER.md`, or tool and skill config changes. The next turn then pays one cold read, and the service re-saves within the hour.
+
+| First OpenClaw turn after a server restart | Time |
+|---|---|
+| Cold (no saved cache) | 225 s (8,867 prompt tokens) |
+| **With cache restored** | **84–105 s** (~400 prompt tokens) |
 
 ## Revert
 

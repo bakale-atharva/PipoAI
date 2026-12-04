@@ -40,6 +40,7 @@ $Pipo = [ordered]@{
 
     # Phase 5
     SlotFile      = 'openclaw-prefix.bin'
+    EmbeddingModel = 'text-embedding-nomic-embed-text-v1.5'   # LM Studio, for OpenClaw memory search
 }
 
 $Pipo.ModelPath = if ($Pipo.ModelFile) { Join-Path $Pipo.ModelsDir $Pipo.ModelFile } else { '' }

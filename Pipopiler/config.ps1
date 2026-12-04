@@ -10,10 +10,14 @@ $Pipo = [ordered]@{
     BinDir        = Join-Path $PSScriptRoot 'bin'
 
     # Phase 2
-    ModelRepo     = ''          # TBD: Hugging Face repo, e.g. <org>/<model>-GGUF
-    ModelFile     = ''          # TBD: GGUF file name inside ModelsDir
-    ModelSha256   = ''          # TBD: LFS oid from the HF API
-    ServerExe     = ''          # TBD: llama-server.exe (LM Studio bundled or bin\)
+    # Qwen3.6-35B-A3B: 35B total / ~3B active MoE, tool calling, hybrid attention (small KV cache)
+    ModelRepo     = 'ggml-org/Qwen3.6-35B-A3B-GGUF'
+    ModelFile     = 'Qwen3.6-35B-A3B-Q4_K_M.gguf'   # 19.13 GB
+    ModelSha256   = 'f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8'
+    # Official llama.cpp CUDA 13.5 build (LM Studio's bundled exe can't run standalone).
+    # Fetch: gh release download b12973 --repo ggml-org/llama.cpp -p 'llama-b12973-bin-win-cuda-13.5-x64.zip' -p 'cudart-llama-bin-win-cuda-13.5-x64.zip'
+    LlamaBuild    = 'b12973'
+    ServerExe     = Join-Path $PSScriptRoot 'bin\llama-b12973\llama-server.exe'
 
     # Server
     Host          = '127.0.0.1'

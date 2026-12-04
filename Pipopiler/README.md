@@ -38,11 +38,26 @@ Pipopiler/
 | Phase | Status |
 |---|---|
 | 1. Repo scaffold and publish | done |
-| 2. Model download and runtime check | todo |
+| 2. Model download and runtime check | runtime ready; model downloading |
 | 3. Streaming server and tuning | todo |
 | 4. OpenClaw integration | todo |
 | 5. Prompt-cache persistence and autostart | todo |
 | 6. Knowledge graph (optional) | decide after phase 3–5 numbers |
+
+## Model and runtime
+
+| | Choice | Why |
+|---|---|---|
+| Model | [`ggml-org/Qwen3.6-35B-A3B-GGUF`](https://huggingface.co/ggml-org/Qwen3.6-35B-A3B-GGUF), `Q4_K_M`, 19.13 GB | 35B total / ~3B active MoE; tool calling; hybrid attention keeps the KV cache small at 64k context |
+| Server | llama.cpp `b12973`, Windows CUDA 13.5 build, in `bin/` | Has `--n-cpu-moe`, `--slot-save-path`, `--cache-reuse`. LM Studio's bundled `llama-server.exe` won't run outside LM Studio |
+
+Set up a fresh machine with:
+
+```powershell
+pwsh -File download-model.ps1      # resumable; checks SHA256 against config.ps1
+gh release download b12973 --repo ggml-org/llama.cpp -D bin\_dl -p 'llama-b12973-bin-win-cuda-13.5-x64.zip' -p 'cudart-llama-bin-win-cuda-13.5-x64.zip'
+# extract both zips into bin\llama-b12973\
+```
 
 ## Benchmarks
 

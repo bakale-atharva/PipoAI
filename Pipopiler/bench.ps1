@@ -1,8 +1,11 @@
 # Benchmark the running llama-server: prompt eval + generation speed, plus SSD reads, RAM and VRAM.
-# Usage: pwsh -File bench.ps1 [-PromptTokens 2000] [-GenTokens 128] [-Label "ncpumoe=40 t=6"]
-param([int]$PromptTokens = 2000, [int]$GenTokens = 128, [string]$Label = '')
+# Usage: pwsh -File bench.ps1 [-Model fast|hard|code|<id>] [-PromptTokens 2000] [-GenTokens 128] [-Label "..."]
+# Asking for a model that isn't loaded makes the router load it first (not counted in the speeds,
+# but included in WallS).
+param([string]$Model = '', [int]$PromptTokens = 2000, [int]$GenTokens = 128, [string]$Label = '')
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\config.ps1"
+$id = Get-PipoModel $Model
 $base = "http://$($Pipo.Host):$($Pipo.Port)"
 
 # ~1.3 tokens per word for this filler; vary numbers so nothing collapses into repeats.
@@ -24,7 +27,7 @@ $sampler = Start-Job {
         Start-Sleep 1
     }
 }
-$body = @{ prompt = $prompt; n_predict = $GenTokens; temperature = 0; cache_prompt = $false } | ConvertTo-Json
+$body = @{ model = $id; prompt = $prompt; n_predict = $GenTokens; temperature = 0; cache_prompt = $false } | ConvertTo-Json
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $res = Invoke-RestMethod "$base/completion" -Method Post -Body $body -ContentType 'application/json' -TimeoutSec 7200
 $sw.Stop()
@@ -33,6 +36,7 @@ Stop-Job $sampler; $s = Receive-Job $sampler; Remove-Job $sampler -Force
 $t = $res.timings
 $row = [pscustomobject]@{
     Time        = (Get-Date -f 'yyyy-MM-dd HH:mm')
+    Model       = $id
     Label       = $Label
     PromptTok   = $t.prompt_n
     PromptTokS  = [math]::Round($t.prompt_per_second, 1)
@@ -46,4 +50,4 @@ $row = [pscustomobject]@{
 }
 $row | Format-List
 $csv = Join-Path $Pipo.LogsDir 'bench.csv'
-$row | Export-Csv $csv -Append -NoTypeInformation
+$row | Export-Csv $csv -Append -NoTypeInformation -Force   # -Force: older rows lack the Model column

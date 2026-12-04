@@ -1,38 +1,44 @@
-# Start llama-server with SSD-streaming settings from config.ps1.
-# Usage: pwsh -File start.ps1 [-NCpuMoe 40] [-Threads 6] [-KvCacheType q4_0] [-CtxSize 65536] [-Foreground]
-param([string]$ModelFile = '', [int]$NCpuMoe = -1, [int]$Threads = -1, [string]$KvCacheType = '', [int]$CtxSize = -1, [int]$UBatch = -1,
-      [int]$TimeoutSec = 900, [switch]$Foreground)
+# Start llama-server in router mode: one server on :8080, one child process per model,
+# loaded on demand by the request's "model" field (only $Pipo.ModelsMax at a time).
+# Per-model flags come from $Pipo.Models in config.ps1 via a generated preset INI.
+# Usage: pwsh -File start.ps1 [-TimeoutSec 900] [-Foreground]
+param([int]$TimeoutSec = 900, [switch]$Foreground)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\config.ps1"
-if ($ModelFile)      { $Pipo.ModelFile = $ModelFile; $Pipo.ModelPath = Join-Path $Pipo.ModelsDir $ModelFile }
-if ($NCpuMoe -ge 0)  { $Pipo.NCpuMoe = $NCpuMoe }
-if ($Threads -gt 0)  { $Pipo.Threads = $Threads }
-if ($KvCacheType)    { $Pipo.KvCacheType = $KvCacheType }
-if ($CtxSize -gt 0)  { $Pipo.CtxSize = $CtxSize }
-if ($UBatch -gt 0)   { $Pipo.UBatchSize = $UBatch; $Pipo.BatchSize = [math]::Max($Pipo.BatchSize, $UBatch) }
 
-foreach ($p in $Pipo.ServerExe, $Pipo.ModelPath) { if (-not (Test-Path $p)) { throw "missing: $p" } }
+if (-not (Test-Path $Pipo.ServerExe)) { throw "missing: $($Pipo.ServerExe)" }
 New-Item -ItemType Directory -Force $Pipo.LogsDir, $Pipo.KvCacheDir | Out-Null
 
 $base = "http://$($Pipo.Host):$($Pipo.Port)"
 try { if ((Invoke-RestMethod "$base/health" -TimeoutSec 2).status -eq 'ok') { Write-Host "already running at $base"; exit 0 } } catch {}
 
-# mmap stays on (llama.cpp default) and we never pass --mlock: the OS page cache
-# holds the hot experts and evicts cold ones back to the SSD.
+# --- preset INI: one section per model that exists on disk ---
+$ini = [Collections.Generic.List[string]]@('version = 1', '')
+foreach ($id in $Pipo.Models.Keys) {
+    $m = $Pipo.Models[$id]
+    if (-not (Test-Path $m.Path)) { Write-Host "skipping $id (not downloaded)"; continue }
+    $ini.Add("[$id]")
+    $ini.Add("model = $($m.Path)")
+    $ini.Add("c = $($m.Ctx)")
+    $ini.Add("n-cpu-moe = $($m.NCpuMoe)")
+    $ini.Add("ctk = $($m.KvType)"); $ini.Add("ctv = $($m.KvType)")
+    $ini.Add("b = $($m.Batch)"); $ini.Add("ub = $($m.UBatch)")
+    foreach ($k in $m.Extra.Keys) { $ini.Add("$k = $($m.Extra[$k])") }
+    if ($id -eq $Pipo.DefaultModel) { $ini.Add('load-on-startup = true') }
+    $ini.Add('')
+}
+$iniPath = Join-Path $Pipo.LogsDir 'router.ini'
+Set-Content $iniPath $ini -Encoding utf8NoBOM
+
+# Shared flags: children inherit the router's command line. mmap stays on and we
+# never pass --mlock, so the OS page cache holds hot experts and evicts cold ones.
 $argv = @(
-    '-m', $Pipo.ModelPath,
-    '--alias', $Pipo.ModelAlias,
+    '--models-preset', $iniPath, '--models-max', $Pipo.ModelsMax,
     '--host', $Pipo.Host, '--port', $Pipo.Port,
-    '-ngl', $Pipo.GpuLayers, '--n-cpu-moe', $Pipo.NCpuMoe,
-    '-c', $Pipo.CtxSize, '-np', $Pipo.Parallel,
-    '-fa', 'on', '-ctk', $Pipo.KvCacheType, '-ctv', $Pipo.KvCacheType,
-    '-b', $Pipo.BatchSize, '-ub', $Pipo.UBatchSize,
+    '-ngl', $Pipo.GpuLayers, '-np', $Pipo.Parallel, '-fa', 'on',
     '-t', $Pipo.Threads, '-tb', $Pipo.BatchThreads,
-    # (no --cache-reuse: unsupported for this hybrid-attention model; plain prefix caching still works)
-    '--checkpoint-min-step', $Pipo.CheckpointMinStep, '--ctx-checkpoints', $Pipo.CtxCheckpoints,
     '--cache-ram', $Pipo.CacheRamMiB,
     $(if ($Pipo.Repack) { '--repack' } else { '--no-repack' }),
-    $(if ($Pipo.NoHost) { '--no-host' }),
     '--jinja', '--metrics',
     '--slot-save-path', $Pipo.KvCacheDir
 )
@@ -51,13 +57,16 @@ $proc = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($r.ProcessId) A
 if (-not $proc) { Get-Content $log -Tail 30 -EA 0; throw 'llama-server did not start' }
 $proc = Get-Process -Id $proc.ProcessId
 Set-Content (Join-Path $Pipo.LogsDir 'server.pid') $proc.Id
-Write-Host "pid $($proc.Id), log $log"
+Write-Host "router pid $($proc.Id), log $log"
 
+# Wait for the router, then for the default model to finish loading.
 $sw = [Diagnostics.Stopwatch]::StartNew()
 while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec) {
     if ($proc.HasExited) { Get-Content $log -Tail 30; throw "llama-server exited" }
-    try { if ((Invoke-RestMethod "$base/health" -TimeoutSec 2).status -eq 'ok') {
-        Write-Host ("ready at {0}/v1 after {1:N0}s" -f $base, $sw.Elapsed.TotalSeconds); exit 0 } } catch {}
+    try {   # router /health is ok before any model loads; wait for the default model's status
+        $st = ((Invoke-RestMethod "$base/models" -TimeoutSec 3).data | ? id -eq $Pipo.DefaultModel).status.value
+        if ($st -eq 'loaded') { Write-Host ("ready at {0}/v1 ({1} loaded) after {2:N0}s" -f $base, $Pipo.DefaultModel, $sw.Elapsed.TotalSeconds); exit 0 }
+    } catch {}
     Start-Sleep 2
 }
 throw "not healthy after $TimeoutSec s; see $log"

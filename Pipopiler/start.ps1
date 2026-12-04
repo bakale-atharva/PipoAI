@@ -1,9 +1,10 @@
 # Start llama-server with SSD-streaming settings from config.ps1.
 # Usage: pwsh -File start.ps1 [-NCpuMoe 40] [-Threads 6] [-KvCacheType q4_0] [-CtxSize 65536] [-Foreground]
-param([int]$NCpuMoe = -1, [int]$Threads = -1, [string]$KvCacheType = '', [int]$CtxSize = -1, [int]$UBatch = -1,
+param([string]$ModelFile = '', [int]$NCpuMoe = -1, [int]$Threads = -1, [string]$KvCacheType = '', [int]$CtxSize = -1, [int]$UBatch = -1,
       [int]$TimeoutSec = 900, [switch]$Foreground)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\config.ps1"
+if ($ModelFile)      { $Pipo.ModelFile = $ModelFile; $Pipo.ModelPath = Join-Path $Pipo.ModelsDir $ModelFile }
 if ($NCpuMoe -ge 0)  { $Pipo.NCpuMoe = $NCpuMoe }
 if ($Threads -gt 0)  { $Pipo.Threads = $Threads }
 if ($KvCacheType)    { $Pipo.KvCacheType = $KvCacheType }

@@ -40,7 +40,7 @@ Pipopiler/
 | 1. Repo scaffold and publish | done |
 | 2. Model download and runtime check | done (model SHA256 verified) |
 | 3. Streaming server and tuning | done |
-| 4. OpenClaw integration | todo |
+| 4. OpenClaw integration | done |
 | 5. Prompt-cache persistence and autostart | todo |
 | 6. Knowledge graph (optional) | decide after phase 3–5 numbers |
 
@@ -48,7 +48,7 @@ Pipopiler/
 
 | | Choice | Why |
 |---|---|---|
-| Model | [`ggml-org/Qwen3.6-35B-A3B-GGUF`](https://huggingface.co/ggml-org/Qwen3.6-35B-A3B-GGUF), `Q4_K_M`, 19.13 GB | 35B total / ~3B active MoE; tool calling; hybrid attention keeps the KV cache small at 64k context |
+| Model | [`unsloth/Qwen3.6-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF), `UD-IQ4_XS`, 16.51 GB (default). The alternative is [`ggml-org` `Q4_K_M`](https://huggingface.co/ggml-org/Qwen3.6-35B-A3B-GGUF), 19.13 GB | 35B total / ~3B active MoE; tool calling; hybrid attention keeps the KV cache small at 64k context. IQ4_XS streams 14% less data, which speeds up cold prompts. |
 | Server | llama.cpp `b12973`, Windows CUDA 13.5 build, in `bin/` | Has `--n-cpu-moe`, `--slot-save-path`, `--cache-reuse`. LM Studio's bundled `llama-server.exe` won't run outside LM Studio |
 
 Set up a fresh machine with:
@@ -87,6 +87,36 @@ Measured 2026-12-04 with `bench.ps1`. All runs keep every expert on the CPU side
 - `--cache-reuse` isn't supported for this hybrid-attention model, so it's left out. Plain prefix caching still applies.
 - `start.ps1` launches the server detached through WMI. With `Start-Process -Redirect*`, the server inherits the caller's pipes and blocks it.
 
+## OpenClaw integration (phase 4)
+
+`openclaw-apply.ps1` applies the patches in `openclaw/`:
+
+- **`llamacpp.patch.json5`** adds a `llamacpp` provider at `http://127.0.0.1:8080/v1` and makes `llamacpp/qwen3.6-35b-a3b` the default agent model, with a 1800 s timeout and lean mode. LM Studio stays on port 1234, but only for the memory-search embeddings (84 MB).
+- **`trim.patch.json5`** shrinks the fixed prompt. It switches `tools.profile` from `full` to `coding`, denies tools and deferred tools that are unused or slow here, cuts the skills catalog to 5 entries, and turns off Skill Workshop, whose background reviews would trigger extra model runs.
+
+### Measuring the prompt
+
+1. Run `tools/dump-server.js` as a throwaway provider that captures one real request body.
+2. Run `tools/prompt-tokens.js`, which counts each system-prompt section and each tool schema with llama-server's `/tokenize`.
+
+| | System prompt | Tool schemas | Rendered prompt |
+|---|---|---|---|
+| Before trim (lean mode, `full` profile) | 7,385 | 4,916 (16 tools; `github_publish` alone 1,459) | ~14,300 |
+| After trim | 5,586 | 2,258 (9 tools) | **8,870** |
+
+### End-to-end OpenClaw turns
+
+Measured with `openclaw agent`, with the gateway and LM Studio embeddings running.
+
+| Model | Cold start after a server restart | Follow-up turn | Generation |
+|---|---|---|---|
+| Q4_K_M (19.1 GB) | 239 s (8,871 tok at 41 tok/s) | 121 s (284 new tok + 89 reply tok) | 1.9–2.2 tok/s |
+| **UD-IQ4_XS (16.5 GB)** ✅ | **158 s** (8,870 tok at 66 tok/s) | 177 s (284 new tok + 147 reply tok) | 1.4–1.6 tok/s |
+
+- **New sessions reuse the cached prefix.** The system prompt is identical across sessions, so while the server stays up, a new session only processes ~400 tokens (~1.5 min total). A full cold read happens only after a server restart; phase 5 persists the cache to cover that.
+- **Even a small prompt costs a pass over the experts.** A few hundred new tokens still take ~60–70 s, because each batch has to touch the experts on the SSD.
+- **Batch 4608 made no difference** for the cold start, and 5120 hurt generation, so 4096 stays.
+
 ## Revert
 
-Run `openclaw-revert.ps1` (phase 4). It switches OpenClaw back to `lmstudio/qwen3.5-4b`.
+Run `openclaw-revert.ps1`, then `lms load qwen3.5-4b`. This switches OpenClaw back to `lmstudio/qwen3.5-4b` and undoes the prompt trim.

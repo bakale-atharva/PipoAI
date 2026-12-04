@@ -11,9 +11,12 @@ $Pipo = [ordered]@{
 
     # Phase 2
     # Qwen3.6-35B-A3B: 35B total / ~3B active MoE, tool calling, hybrid attention (small KV cache)
-    ModelRepo     = 'ggml-org/Qwen3.6-35B-A3B-GGUF'
-    ModelFile     = 'Qwen3.6-35B-A3B-Q4_K_M.gguf'   # 19.13 GB
-    ModelSha256   = 'f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8'
+    # Default: UD-IQ4_XS (16.51 GB): cold OpenClaw prompt 2.6 min vs 4.0 min, but ~25% slower generation.
+    ModelRepo     = 'unsloth/Qwen3.6-35B-A3B-GGUF'
+    ModelFile     = 'Qwen3.6-35B-A3B-UD-IQ4_XS.gguf'
+    ModelSha256   = '649d7508507b84638732c4f52c24c8b15843c6dca2f3ff793ae07c14a67ebbb3'
+    # Alternative (faster replies, slower cold start): start.ps1 -ModelFile Qwen3.6-35B-A3B-Q4_K_M.gguf
+    #   repo ggml-org/Qwen3.6-35B-A3B-GGUF, sha256 f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8
     # Official llama.cpp CUDA 13.5 build (LM Studio's bundled exe can't run standalone).
     # Fetch: gh release download b12973 --repo ggml-org/llama.cpp -p 'llama-b12973-bin-win-cuda-13.5-x64.zip' -p 'cudart-llama-bin-win-cuda-13.5-x64.zip'
     LlamaBuild    = 'b12973'

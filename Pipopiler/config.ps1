@@ -20,18 +20,19 @@ $Pipo = [ordered]@{
     ServerExe     = Join-Path $PSScriptRoot 'bin\llama-b12973\llama-server.exe'
 
     # Server
+    ModelAlias    = 'qwen3.6-35b-a3b'   # model id OpenClaw will request
     Host          = '127.0.0.1'
     Port          = 8080
     CtxSize       = 65536
     Parallel      = 1
-    BatchSize     = 2048
-    UBatchSize    = 2048
+    BatchSize     = 4096        # tuned: 4096 = +34% prompt speed vs 2048; 8192 starves RAM
+    UBatchSize    = 4096
     KvCacheType   = 'q8_0'      # drop to q4_0 if VRAM is short
     GpuLayers     = 99          # all dense layers on GPU
 
     # Phase 3 tuning
-    NCpuMoe       = 99          # TBD: experts kept on CPU/mmap; lowered while VRAM < ~3.6 GB
-    Threads       = 4           # TBD: generation threads, benchmark 4 / 6 / 8
+    NCpuMoe       = 99          # tuned: all experts on CPU/mmap; dense+KV already use 3.75 of 4 GB VRAM
+    Threads       = 6           # tuned: 6 beat 4 and 8 for generation
     BatchThreads  = 8           # prompt eval uses all 8 threads
 
     # Phase 5

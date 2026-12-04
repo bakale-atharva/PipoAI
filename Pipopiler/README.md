@@ -39,7 +39,7 @@ Pipopiler/
 |---|---|
 | 1. Repo scaffold and publish | done |
 | 2. Model download and runtime check | done (model SHA256 verified) |
-| 3. Streaming server and tuning | todo |
+| 3. Streaming server and tuning | done |
 | 4. OpenClaw integration | todo |
 | 5. Prompt-cache persistence and autostart | todo |
 | 6. Knowledge graph (optional) | decide after phase 3–5 numbers |
@@ -61,7 +61,31 @@ gh release download b12973 --repo ggml-org/llama.cpp -D bin\_dl -p 'llama-b12973
 
 ## Benchmarks
 
-TBD (phase 3). Expected: generation at about 1–4 tok/s; the first prompt of a fresh session takes a few minutes.
+Measured 2026-12-04 with `bench.ps1`. All runs keep every expert on the CPU side, memory-mapped from the SSD (`--n-cpu-moe 99`). The dense layers and KV cache already use 3.75 of the 4 GB VRAM, so there's no room to put experts on the GPU.
+
+| Config | Prompt tokens | Prompt tok/s | Gen tok/s | Avg SSD read MB/s | Min free RAM MB | Peak VRAM MB |
+|---|---|---|---|---|---|---|
+| t=4, ub=2048, KV q8_0 | 2,684 | 41.6 | 2.25 | 454 | 31 | 3,777 |
+| **t=6**, ub=2048, KV q8_0 | 2,684 | 42.4 | **2.78** | 512 | 15 | 3,803 |
+| t=8, ub=2048, KV q8_0 | 2,684 | 39.1 | 2.48 | 476 | 135 | 3,801 |
+| t=4, ub=2048, KV q4_0 | 2,684 | 38.8 | 1.97 | 406 | 12 | 3,481 |
+| t=6, ub=2048, KV q8_0 | 11,022 | 53.0 | 2.58 | 419 | 43 | 3,806 |
+| **t=6, ub=4096, KV q8_0** ✅ | 11,022 | **71.0** | 1.84 | 331 | 5 | 3,808 |
+| t=6, ub=4096, KV q4_0 | 11,022 | 70.4 | 2.31 | 313 | 41 | 3,803 |
+| t=6, ub=8192, KV q8_0 | 11,022 | 51.4 | 0.75 | 270 | 4 | 3,852 |
+
+**Chosen:** `-t 6 -tb 8 -ub 4096 -b 4096 -ctk/-ctv q8_0 --n-cpu-moe 99`, 64k context.
+
+**What the numbers show**
+- **Streaming works.** The SSD reads 300–500 MB/s during inference while free RAM sits near zero. Windows pages experts in and out of the 19 GB file as they're needed.
+- **Prompt reading is SSD-bound.** Every micro-batch re-reads all the experts, so a bigger batch means fewer passes over the file: 4096 is 34% faster than 2048. 8192 needs a compute buffer big enough to squeeze RAM until generation collapses.
+- **Generation runs at about 1.8–2.8 tok/s.** It varies with how much of the hot expert set happens to still be in RAM, so free RAM is the main lever.
+- **Rough agent cost.** A full ~25k-token OpenClaw prompt takes about 6 minutes to read cold. Phase 5's saved prompt cache is what makes later sessions faster.
+- **Quick sanity check.** A chat request replying "pong" took 55 s end to end, including the model's reasoning tokens.
+
+**Server notes**
+- `--cache-reuse` isn't supported for this hybrid-attention model, so it's left out. Plain prefix caching still applies.
+- `start.ps1` launches the server detached through WMI. With `Start-Process -Redirect*`, the server inherits the caller's pipes and blocks it.
 
 ## Revert
 

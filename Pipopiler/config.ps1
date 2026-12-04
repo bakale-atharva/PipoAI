@@ -30,8 +30,11 @@ $Pipo = [ordered]@{
     # Windows then pages to the pagefile -> no real file streaming. Keep it off.
     Repack        = $false
 
-    # Phase 5
-    EmbeddingModel = 'text-embedding-nomic-embed-text-v1.5'   # LM Studio, for OpenClaw memory search
+    # OpenClaw memory-search embeddings: a separate, CPU-only llama-server (~0.2 GB RAM, no VRAM)
+    # instead of LM Studio (its GUI cost ~2.4 GB of RAM). Same nomic model file LM Studio downloaded.
+    EmbedPort     = 8081
+    EmbedAlias    = 'nomic-embed-text-v1.5'
+    EmbedPath     = 'D:\.lmstudio\models\second-state\Nomic-embed-text-v1.5-Embedding-GGUF\nomic-embed-text-v1.5-Q8_0.gguf'
 }
 
 # Per-model settings. The key is the model id OpenClaw requests (and the router section name).
@@ -45,7 +48,9 @@ $Pipo.Models = [ordered]@{
         Tier = 'fast'; Repo = 'lmstudio-community/Qwen3.5-4B-GGUF'; File = 'Qwen3.5-4B-Q4_K_M.gguf'
         Path = 'D:\.lmstudio\models\lmstudio-community\Qwen3.5-4B-GGUF\Qwen3.5-4B-Q4_K_M.gguf'
         Sha256 = ''
-        Ctx = 32768; NCpuMoe = 0; KvType = 'q8_0'; Batch = 2048; UBatch = 512
+        # 64k with a q4_0 KV cache takes the same VRAM as 32k/q8 (only 1 in 4 layers keeps a KV cache).
+        # OpenClaw's ~10k prompt + tool results overflowed a 32k window (21k budget) in testing.
+        Ctx = 65536; NCpuMoe = 0; KvType = 'q4_0'; Batch = 2048; UBatch = 512
         Extra = [ordered]@{ 'checkpoint-min-step' = 512; 'ctx-checkpoints' = 24 }
     }
     'qwen3-coder-30b-a3b' = [ordered]@{

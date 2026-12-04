@@ -1,13 +1,17 @@
 // Switch OpenClaw back to LM Studio's qwen3.5-4b (pre-Pipopiler setup)
-// and undo trim.patch.json5. The llamacpp provider entry is left in place, unused.
+// and undo trim.patch.json5 and the phase 7 settings. The llamacpp provider entry
+// is left in place, unused.
 {
   agents: {
     defaults: {
       model: "lmstudio/qwen3.5-4b",
       timeoutSeconds: null,
       skills: null,          // unrestricted skills catalog again
+      modelPolicy: null,
     },
   },
-  tools: { profile: "full", deny: null },
+  tools: { profile: "full", deny: null, web: null },
+  // memory search back on LM Studio (start it first: lms server start; lms load <model>)
+  memory: { search: { provider: "lmstudio", model: "text-embedding-nomic-embed-text-v1.5", remote: null } },
   plugins: { entries: { "skill-workshop": { enabled: null } } },
 }

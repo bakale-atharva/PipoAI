@@ -9,6 +9,32 @@ $ErrorActionPreference = 'Stop'
 if (-not (Test-Path $Pipo.ServerExe)) { throw "missing: $($Pipo.ServerExe)" }
 New-Item -ItemType Directory -Force $Pipo.LogsDir, $Pipo.KvCacheDir | Out-Null
 
+# Launch through WMI so a server is fully detached and inherits no console/pipe handles
+# (Start-Process -Redirect* makes callers' pipes hang until the server exits).
+function Start-Detached([string[]]$argv, [string]$log) {
+    $q = { param($s) if ($s -match '[\s"]') { '"' + ($s -replace '"', '\"') + '"' } else { $s } }
+    $cmdline = 'cmd.exe /c "' + (& $q $Pipo.ServerExe) + ' ' + (($argv | % { & $q "$_" }) -join ' ') + " > `"$log`" 2>&1`""
+    $r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdline; CurrentDirectory = $Pipo.Root }
+    if ($r.ReturnValue -ne 0) { throw "process create failed ($($r.ReturnValue))" }
+    Start-Sleep 2
+    $p = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($r.ProcessId) AND Name='llama-server.exe'" | Select -First 1
+    if (-not $p) { Get-Content $log -Tail 30 -EA 0; throw "llama-server did not start (see $log)" }
+    Get-Process -Id $p.ProcessId
+}
+$stamp = '{0:yyyyMMdd-HHmmss}' -f (Get-Date)
+
+# --- embeddings server (OpenClaw memory search): CPU only, tiny ---
+$ebase = "http://$($Pipo.Host):$($Pipo.EmbedPort)"
+$eup = try { (Invoke-RestMethod "$ebase/health" -TimeoutSec 2).status -eq 'ok' } catch { $false }
+if (-not $eup -and -not $Foreground -and (Test-Path $Pipo.EmbedPath)) {
+    $eargv = @('-m', $Pipo.EmbedPath, '--alias', $Pipo.EmbedAlias, '--embedding', '--pooling', 'mean',
+               '--host', $Pipo.Host, '--port', $Pipo.EmbedPort, '--device', 'none', '-ngl', '0', '-c', '2048', '-b', '2048', '-ub', '2048',   # nomic's training context is 2048
+               '-np', '1', '-t', '2')
+    $ep = Start-Detached $eargv (Join-Path $Pipo.LogsDir "embed-$stamp.log")
+    Set-Content (Join-Path $Pipo.LogsDir 'embed.pid') $ep.Id
+    Write-Host "embeddings pid $($ep.Id) on $ebase/v1"
+}
+
 $base = "http://$($Pipo.Host):$($Pipo.Port)"
 try { if ((Invoke-RestMethod "$base/health" -TimeoutSec 2).status -eq 'ok') { Write-Host "already running at $base"; exit 0 } } catch {}
 
@@ -42,20 +68,11 @@ $argv = @(
     '--jinja', '--metrics',
     '--slot-save-path', $Pipo.KvCacheDir
 )
-$log = Join-Path $Pipo.LogsDir ("server-{0:yyyyMMdd-HHmmss}.log" -f (Get-Date))
+$log = Join-Path $Pipo.LogsDir "server-$stamp.log"
 Write-Host "llama-server $($argv -join ' ')"
 if ($Foreground) { & $Pipo.ServerExe @argv; exit $LASTEXITCODE }
 
-# Launch through WMI so the server is fully detached and inherits no console/pipe
-# handles (Start-Process -Redirect* makes callers' pipes hang until the server exits).
-$q = { param($s) if ($s -match '[\s"]') { '"' + ($s -replace '"', '\"') + '"' } else { $s } }
-$cmdline = 'cmd.exe /c "' + (& $q $Pipo.ServerExe) + ' ' + (($argv | % { & $q "$_" }) -join ' ') + " > `"$log`" 2>&1`""
-$r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdline; CurrentDirectory = $Pipo.Root }
-if ($r.ReturnValue -ne 0) { throw "process create failed ($($r.ReturnValue))" }
-Start-Sleep 2
-$proc = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($r.ProcessId) AND Name='llama-server.exe'" | Select -First 1
-if (-not $proc) { Get-Content $log -Tail 30 -EA 0; throw 'llama-server did not start' }
-$proc = Get-Process -Id $proc.ProcessId
+$proc = Start-Detached $argv $log
 Set-Content (Join-Path $Pipo.LogsDir 'server.pid') $proc.Id
 Write-Host "router pid $($proc.Id), log $log"
 

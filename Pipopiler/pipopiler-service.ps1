@@ -1,5 +1,5 @@
 # Pipopiler background service (started at login by install-autostart.ps1).
-#  1. Starts LM Studio's headless server + embedding model (OpenClaw memory search).
+#  1. Starts the CPU-only embeddings llama-server (OpenClaw memory search; replaces LM Studio).
 #  2. Starts the llama-server router (default model loads at startup) and restores
 #     the default model's saved prompt cache.
 #  3. Every few minutes: restarts the router if it died, and re-saves the prompt cache
@@ -26,17 +26,10 @@ function Get-Slot($id) {
     try { (Invoke-RestMethod "$base/slots?model=$([uri]::EscapeDataString($id))" -TimeoutSec 10)[0] } catch { $null }
 }
 
-function Start-Embeddings {
-    $lms = Join-Path $env:USERPROFILE '.lmstudio\bin\lms.exe'
-    if (-not (Test-Path $lms)) { Write-Log 'lms not found; skipping embeddings'; return }
-    # Detached: lms spawns a daemon that would otherwise hold our handles.
-    Start-Process $lms -ArgumentList 'server', 'start' -WindowStyle Hidden -Wait:$false
-    Start-Sleep 15
-    Start-Process $lms -ArgumentList 'load', $Pipo.EmbeddingModel, '-y' -WindowStyle Hidden -Wait:$false
-    Write-Log "LM Studio server + $($Pipo.EmbeddingModel) requested"
-}
+$ebase = "http://$($Pipo.Host):$($Pipo.EmbedPort)"
+function Test-Embed { try { (Invoke-RestMethod "$ebase/health" -TimeoutSec 5).status -eq 'ok' } catch { $false } }
 
-function Start-Model {
+function Start-Model {   # start.ps1 starts whichever of the embeddings server / router is down
     & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'start.ps1') *>> $logFile
     if (Test-Server) {
         & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'warm-cache.ps1') -Restore *>> $logFile
@@ -45,8 +38,7 @@ function Start-Model {
 }
 
 Write-Log '--- service start'
-Start-Embeddings
-if (-not (Test-Server)) { Start-Model } else { Write-Log 'llama-server already running' }
+if (-not (Test-Server) -or -not (Test-Embed)) { Start-Model } else { Write-Log 'llama-server + embeddings already running' }
 
 # Per-model bookkeeping: the router swaps models, so remember each one's last saved task.
 $lastSavedTask = @{}
@@ -56,6 +48,7 @@ if ($m0) { $lastSavedTask[$m0] = (Get-Slot $m0).id_task; $lastSave[$m0] = Get-Da
 while ($true) {
     Start-Sleep $CheckEverySec
     if (-not (Test-Server)) { Write-Log 'llama-server down; restarting'; Start-Model; continue }
+    if (-not (Test-Embed)) { Write-Log 'embeddings server down; restarting'; & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'start.ps1') *>> $logFile }
     $id = Get-LoadedModel
     $s = Get-Slot $id
     if (-not $s -or $s.is_processing) { continue }

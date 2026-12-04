@@ -15,7 +15,8 @@
       "subagents",
       "agents_wait",
       "session_project",
-      "dispatch_action",
+      // NOT dispatch_action: lean mode's Tool Search runs every deferred tool
+      // (web_search, memory, ...) through it; denying it left them unreachable.
       "image_generate",   // no local image/music/video models
       "music_generate",
       "video_generate",

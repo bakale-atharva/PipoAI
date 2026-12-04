@@ -1,6 +1,10 @@
-// Point OpenClaw's default agent model at Pipopiler's llama-server.
-// Applied with: openclaw config patch --file llamacpp.patch.json5
-// LM Studio stays configured for memory-search embeddings only.
+// Point OpenClaw at Pipopiler's llama-server router (phase 7: three model tiers).
+// Applied by openclaw-apply.ps1 (models list is replaced, not merged).
+// Model ids must match the router sections generated from config.ps1.
+//   /model fast  -> Qwen3.5-4B, fully on GPU, ~49 tok/s   (default)
+//   /model code  -> Qwen3-Coder-30B-A3B, SSD-streamed, ~1.3 tok/s, 32k context
+//   /model hard  -> Qwen3.6-35B-A3B, SSD-streamed, ~1.8-3.4 tok/s, thinking
+// Switching costs one model load (~8 s fast, ~26-60 s for the big ones).
 {
   models: {
     providers: {
@@ -13,8 +17,30 @@
         timeoutSeconds: 1800,
         models: [
           {
+            id: "qwen3.5-4b",
+            name: "Qwen3.5 4B (Pipopiler fast, GPU)",
+            reasoning: false,
+            input: ["text"],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            compat: { supportsTools: true },
+            contextWindow: 65536,
+            contextTokens: 56000,
+            maxTokens: 4096,
+          },
+          {
+            id: "qwen3-coder-30b-a3b",
+            name: "Qwen3-Coder 30B-A3B (Pipopiler code, SSD-streamed)",
+            reasoning: false,
+            input: ["text"],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            compat: { supportsTools: true },
+            contextWindow: 32768,
+            contextTokens: 28000,
+            maxTokens: 8192,
+          },
+          {
             id: "qwen3.6-35b-a3b",
-            name: "Qwen3.6 35B-A3B (Pipopiler, SSD-streamed)",
+            name: "Qwen3.6 35B-A3B (Pipopiler hard, SSD-streamed)",
             reasoning: true,
             input: ["text"],
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -29,12 +55,55 @@
   },
   agents: {
     defaults: {
-      model: "llamacpp/qwen3.6-35b-a3b",
+      model: "llamacpp/qwen3.5-4b",
+      // Sampling per the model vendors' recommendations (llama.cpp's own defaults
+      // are generic: temp 0.8, top_k 40, min_p 0.05).
       models: {
-        "llamacpp/qwen3.6-35b-a3b": { agentRuntime: { id: "openclaw" } },
+        "llamacpp/qwen3.5-4b": {
+          alias: "fast",
+          agentRuntime: { id: "openclaw" },
+          params: {
+            temperature: 0.7, top_p: 0.8,
+            extra_body: { top_k: 20, min_p: 0 },
+            // fast tier answers directly; use /model hard for thinking
+            chat_template_kwargs: { enable_thinking: false },
+          },
+        },
+        "llamacpp/qwen3-coder-30b-a3b": {
+          alias: "code",
+          agentRuntime: { id: "openclaw" },
+          params: {
+            temperature: 0.7, top_p: 0.8,
+            extra_body: { top_k: 20, repeat_penalty: 1.05 },
+          },
+        },
+        "llamacpp/qwen3.6-35b-a3b": {
+          alias: "hard",
+          agentRuntime: { id: "openclaw" },
+          params: {
+            temperature: 0.6, top_p: 0.95,
+            extra_body: { top_k: 20, min_p: 0 },
+          },
+        },
       },
+      // Telegram's /model picker shows only the local tiers.
+      modelPolicy: { allow: ["llamacpp/*"] },
       timeoutSeconds: 1800,
       experimental: { localModelLean: true },
     },
+  },
+  // Memory search: nomic-embed-text-v1.5 on Pipopiler's CPU-only embeddings server
+  // (:8081, ~0.35 GB RAM) instead of LM Studio (~2.4 GB).
+  memory: {
+    search: {
+      enabled: true,
+      provider: "openai-compatible",
+      model: "nomic-embed-text-v1.5",
+      remote: { baseUrl: "http://127.0.0.1:8081/v1", apiKey: "pipopiler-local" },
+    },
+  },
+  // Web search grounds the small models (needs the duckduckgo plugin; no API key).
+  tools: {
+    web: { search: { enabled: true, provider: "duckduckgo", maxResults: 5 } },
   },
 }

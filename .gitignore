@@ -1,0 +1,18 @@
+# Large / machine-local artifacts — never commit
+Pipopiler/models/
+Pipopiler/kvcache/
+Pipopiler/bin/
+Pipopiler/logs/
+*.gguf
+*.bin
+*.zip
+
+# Local overrides and secrets
+*.local.ps1
+.env
+.env.*
+
+# OS / editor noise
+Thumbs.db
+desktop.ini
+.vscode/

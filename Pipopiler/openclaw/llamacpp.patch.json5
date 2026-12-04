@@ -8,6 +8,9 @@
         baseUrl: "http://127.0.0.1:8080/v1",
         api: "openai-completions",
         apiKey: "pipopiler-local",
+        // Raises OpenClaw's LLM idle/first-token watchdog (it cancelled a 21k-token
+        // cold prompt at 300 s). Prompt reading streams nothing back, so allow 30 min.
+        timeoutSeconds: 1800,
         models: [
           {
             id: "qwen3.6-35b-a3b",

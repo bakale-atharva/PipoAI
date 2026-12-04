@@ -78,7 +78,7 @@ Measured 2026-12-04 with `bench.ps1`. All runs keep every expert on the CPU side
 
 **What the numbers show**
 - **Streaming works.** The SSD reads 300–500 MB/s during inference while free RAM sits near zero. Windows pages experts in and out of the 19 GB file as they're needed.
-- **Prompt reading is SSD-bound.** Every micro-batch re-reads all the experts, so a bigger batch means fewer passes over the file: 4096 is 34% faster than 2048. 8192 needs a compute buffer big enough to squeeze RAM until generation collapses.
+- **Prompt reading is per-pass bound.** Every micro-batch makes one pass over all the experts, so a bigger batch means fewer passes: 4096 is 34% faster than 2048. A pass is limited by CPU matmul time more than by SSD reads (see the prefetcher experiment below). 8192 needs a compute buffer big enough to squeeze RAM until generation collapses.
 - **Generation runs at about 1.8–2.8 tok/s.** It varies with how much of the hot expert set happens to still be in RAM, so free RAM is the main lever.
 - **Rough agent cost.** A full ~25k-token OpenClaw prompt takes about 6 minutes to read cold. Phase 5's saved prompt cache is what makes later sessions faster.
 - **Quick sanity check.** A chat request replying "pong" took 55 s end to end, including the model's reasoning tokens.
@@ -139,6 +139,32 @@ After that it checks every 5 minutes. It restarts the server if it died, and re-
 |---|---|
 | Cold (no saved cache) | 225 s (8,867 prompt tokens) |
 | **With cache restored** | **84–105 s** (~400 prompt tokens) |
+
+## Memory tuning and the prefetcher experiment
+
+**Context checkpoints.** The hybrid model can't reuse an arbitrary prefix. It can only roll back to a saved checkpoint, and by default those are ≥ 8k tokens apart, so a new session re-read ~4k tokens of shared system prompt. `--checkpoint-min-step 512 --ctx-checkpoints 24` cut that to ~400 tokens. `--cache-ram 1024` caps the host prompt cache, which defaults to 8 GB, more than this machine has.
+
+**`--no-repack` (big win).** By default llama.cpp repacks the CPU expert weights into an optimized layout. That copies them into private memory (~1 GB+ here) that Windows then pages out to the pagefile, so the SSD served both the GGUF and the pagefile. With `--no-repack` the experts are used straight from the mmap:
+
+| | Prompt tok/s (2k prompt) | Gen tok/s |
+|---|---|---|
+| repack (default) | 29–34 | 0.9 |
+| **`--no-repack`** | **36–57** | **1.2–1.7** |
+
+`--no-host` made no difference. The remaining ~6 GB of private memory is mostly GPU/driver commit.
+
+**SSD prefetcher (`prefetcher/`, experimental, not enabled).**
+- **What it does:**
+  - Finds where llama-server has the GGUF mapped and polls its working set with `QueryWorkingSetEx` to see which expert layer it's on. During a prompt pass this "frontier" is clearly visible, moving ~1 layer every 1.5–2 s.
+  - Calls `PrefetchVirtualMemory` on the next layer(s) through its own mapping of the same file, so the pages are shared with llama-server.
+- **What it found:** it tracks the frontier and issues the prefetches correctly (`--debug` logs each one). But A/B runs (`ab_test.ps1`) showed **no speed-up**: ~35–39 prompt tok/s with depth 0, 1 or 2.
+- **Why it can't help:** one 432 MiB layer per ~1.7 s is ~250 MB/s, a fraction of the SSD's measured 1.2–1.4 GB/s. The prompt pass is CPU-compute-bound, so hiding read latency gains nothing. Generation is the other phase, and there it touches only 8 of 256 experts per layer, chosen by the router at run time, so whole-layer prefetching would only waste RAM.
+- **Tools:**
+  - `gguf_layout.py` (GGUF tensor map)
+  - `probe_speed.py` (fault vs prefetch throughput)
+  - `probe_position.py` (live layer-residency bar)
+  - `prefetcher.py`
+  - `ab_test.ps1`
 
 ## Revert
 

@@ -31,6 +31,8 @@ $argv = @(
     # (no --cache-reuse: unsupported for this hybrid-attention model; plain prefix caching still works)
     '--checkpoint-min-step', $Pipo.CheckpointMinStep, '--ctx-checkpoints', $Pipo.CtxCheckpoints,
     '--cache-ram', $Pipo.CacheRamMiB,
+    $(if ($Pipo.Repack) { '--repack' } else { '--no-repack' }),
+    $(if ($Pipo.NoHost) { '--no-host' }),
     '--jinja', '--metrics',
     '--slot-save-path', $Pipo.KvCacheDir
 )

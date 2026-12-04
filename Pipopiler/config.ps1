@@ -37,6 +37,10 @@ $Pipo = [ordered]@{
     CheckpointMinStep = 512
     CtxCheckpoints    = 24
     CacheRamMiB       = 1024    # host-RAM prompt cache; default 8192 MiB competes with expert pages
+    # CPU weight repacking copies the experts out of the mmap into ~7 GB of private memory,
+    # which Windows then pages to the pagefile -> no real file streaming. Keep it off.
+    Repack            = $false
+    NoHost            = $false  # --no-host tested: no effect on speed or memory
 
     # Phase 3 tuning
     NCpuMoe       = 99          # tuned: all experts on CPU/mmap; dense+KV already use 3.75 of 4 GB VRAM

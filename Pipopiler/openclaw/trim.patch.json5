@@ -1,0 +1,45 @@
+// Shrink the fixed prompt OpenClaw sends to the local model.
+// Prompt reading costs one full pass over the SSD-streamed experts per 4096-token
+// batch, so every ~4k tokens cut saves ~1-2 minutes on a cold prompt.
+// Measured with a captured request + llama-server /tokenize (see Pipopiler/README.md).
+{
+  tools: {
+    // "full" also pulls in optional plugin tools; "coding" keeps files, exec,
+    // process, web, memory, sessions and cron.
+    profile: "coding",
+    deny: [
+      // direct tools
+      "github_publish",   // ~1.5k tokens of schema
+      "openclaw",         // setup/repair helper
+      "sessions_yield",
+      "subagents",
+      "agents_wait",
+      "session_project",
+      "dispatch_action",
+      "image_generate",   // no local image/music/video models
+      "music_generate",
+      "video_generate",
+      // deferred tools (listed in the system prompt)
+      "github_identity_status", "github_read", "github_search",
+      "dashboard", "portal", "presence", "theme", "terminal",
+      "plugins", "secrets",
+      "conversations_list", "conversations_send", "conversations_turn",
+      "progress_card", "create_goal", "get_goal", "update_goal",
+      "sessions_create", "sessions_spawn",   // spawning = extra slow model runs
+    ],
+  },
+  agents: {
+    defaults: {
+      // Skills catalog: 52 entries (~1.2k tokens) -> a short core set.
+      // Add names here to bring a skill back.
+      skills: ["weather", "diagnose-gateway", "healthcheck", "pdf", "find-skills"],
+    },
+  },
+  plugins: {
+    entries: {
+      // Background skill reviews start extra model runs; too slow locally.
+      // (Its config has no "mode" key in this version, so disable the plugin.)
+      "skill-workshop": { enabled: false },
+    },
+  },
+}

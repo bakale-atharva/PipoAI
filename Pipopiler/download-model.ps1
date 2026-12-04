@@ -1,8 +1,12 @@
 # Resumable model download + SHA256 verification.
 # Usage:  pwsh -File download-model.ps1 [-VerifyOnly]
-param([switch]$VerifyOnly)
+#         pwsh -File download-model.ps1 -Repo <hf repo> -File <gguf> -Sha256 <oid>   (download another model)
+param([switch]$VerifyOnly, [string]$Repo = '', [string]$File = '', [string]$Sha256 = '')
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\config.ps1"
+if ($Repo) { $Pipo.ModelRepo = $Repo }
+if ($File) { $Pipo.ModelFile = $File; $Pipo.ModelPath = Join-Path $Pipo.ModelsDir $File }
+if ($Sha256) { $Pipo.ModelSha256 = $Sha256 }
 
 if (-not $Pipo.ModelRepo -or -not $Pipo.ModelFile) { throw 'Set ModelRepo and ModelFile in config.ps1' }
 New-Item -ItemType Directory -Force $Pipo.ModelsDir | Out-Null

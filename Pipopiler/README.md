@@ -48,7 +48,7 @@ Pipopiler/
 
 | | Choice | Why |
 |---|---|---|
-| Model | [`unsloth/Qwen3.6-35B-A3B-GGUF`](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF), `UD-IQ4_XS`, 16.51 GB (default). The alternative is [`ggml-org` `Q4_K_M`](https://huggingface.co/ggml-org/Qwen3.6-35B-A3B-GGUF), 19.13 GB | 35B total / ~3B active MoE; tool calling; hybrid attention keeps the KV cache small at 64k context. IQ4_XS streams 14% less data, which speeds up cold prompts. |
+| Model | [`ggml-org/Qwen3.6-35B-A3B-GGUF`](https://huggingface.co/ggml-org/Qwen3.6-35B-A3B-GGUF), `Q4_K_M`, 19.13 GB (default: faster replies). The alternative is [`unsloth` `UD-IQ4_XS`](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF), 16.51 GB, for faster cold starts | 35B total / ~3B active MoE; tool calling; hybrid attention keeps the KV cache small at 64k context. |
 | Server | llama.cpp `b12973`, Windows CUDA 13.5 build, in `bin/` | Has `--n-cpu-moe`, `--slot-save-path`, `--cache-reuse`. LM Studio's bundled `llama-server.exe` won't run outside LM Studio |
 
 Set up a fresh machine with:
@@ -110,8 +110,10 @@ Measured with `openclaw agent`, with the gateway and LM Studio embeddings runnin
 
 | Model | Cold start after a server restart | Follow-up turn | Generation |
 |---|---|---|---|
-| Q4_K_M (19.1 GB) | 239 s (8,871 tok at 41 tok/s) | 121 s (284 new tok + 89 reply tok) | 1.9–2.2 tok/s |
-| **UD-IQ4_XS (16.5 GB)** ✅ | **158 s** (8,870 tok at 66 tok/s) | 177 s (284 new tok + 147 reply tok) | 1.4–1.6 tok/s |
+| **Q4_K_M (19.1 GB)** ✅ | 239 s (8,871 tok at 41 tok/s) | 121 s (284 new tok + 89 reply tok) | **1.9–2.2 tok/s** |
+| UD-IQ4_XS (16.5 GB) | **158 s** (8,870 tok at 66 tok/s) | 177 s (284 new tok + 147 reply tok) | 1.4–1.6 tok/s |
+
+Q4_K_M is the default because replies are what you wait for in every turn. The cold start only happens after a server restart, and phase 5's saved cache covers that.
 
 - **New sessions reuse the cached prefix.** The system prompt is identical across sessions, so while the server stays up, a new session only processes ~400 tokens (~1.5 min total). A full cold read happens only after a server restart; phase 5 persists the cache to cover that.
 - **Even a small prompt costs a pass over the experts.** A few hundred new tokens still take ~60–70 s, because each batch has to touch the experts on the SSD.

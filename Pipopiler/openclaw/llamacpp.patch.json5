@@ -117,6 +117,13 @@
         // send_feedback would let the bot post reports to Parallel; hide it
         toolFilter: { exclude: ["send_feedback"] },
       },
+      // Library/package docs and versions (resolve-library-id, query-docs). Free without a
+      // key at lower rate limits; the fallback when web search fails (see workspace AGENTS.md).
+      context7: {
+        url: "https://mcp.context7.com/mcp",
+        transport: "streamable-http",
+        requestTimeoutMs: 60000,
+      },
     },
   },
 }

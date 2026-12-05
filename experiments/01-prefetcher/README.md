@@ -1,6 +1,6 @@
-# Experiment: SSD expert prefetcher
+# Experiment 1: SSD expert prefetcher
 
-**Status:** done; **no speed-up**, not enabled. It's kept for its tools and as the baseline for [`../expert-preread/`](../expert-preread/README.md).
+**Status:** done; **no speed-up**, not enabled. It's kept for its tools and as the baseline for [`../05-expert-preread/`](../05-expert-preread/README.md).
 
 **Question:** can reading the next layer's experts from the SSD ahead of time make Pipopiler's SSD-streamed models faster?
 
@@ -15,7 +15,7 @@ It tracks the frontier and issues the prefetches correctly (`--debug` logs each 
 
 **Why it can't help:**
 - **Prompt pass:** one 432 MiB layer per ~1.7 s is ~250 MB/s, a fraction of the SSD's measured 1.2–1.4 GB/s. The pass is CPU-compute-bound, so hiding read latency gains nothing.
-- **Generation:** each token touches only 8 of 256 experts per layer, chosen by the router at run time. An outside process can't see those choices, so whole-layer prefetching would only waste RAM. That's the gap the [expert pre-read](../expert-preread/README.md) idea targets from inside llama.cpp.
+- **Generation:** each token touches only 8 of 256 experts per layer, chosen by the router at run time. An outside process can't see those choices, so whole-layer prefetching would only waste RAM. That's the gap the [expert pre-read](../05-expert-preread/README.md) idea targets from inside llama.cpp.
 
 ## Files
 

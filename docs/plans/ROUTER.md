@@ -147,7 +147,7 @@ Status (2026-12-04): in progress.
    - Knowledge graph (phase 6).
 
 ## Step 7 (later, plan first): router-aware expert pre-read
-This idea comes from kimi-k3-in-c. Its engine knows which experts the router picked for each token and reads exactly those, in parallel, from disk. llama.cpp waits for Windows to page them in on demand, in small chunks. Our external prefetcher (`prefetcher/`) couldn't see the router's choices, which is probably why it gave no gain.
+This idea comes from kimi-k3-in-c. Its engine knows which experts the router picked for each token and reads exactly those, in parallel, from disk. llama.cpp waits for Windows to page them in on demand, in small chunks. Our external prefetcher (`experiments/01-prefetcher/`) couldn't see the router's choices, which is probably why it gave no gain.
 
 **Idea:** patch llama.cpp so that, once top-k routing finishes for a layer, it issues `PrefetchVirtualMemory` (high queue depth) for exactly those experts' slices. Optionally, also guess the next layer's experts from the current hidden state.
 

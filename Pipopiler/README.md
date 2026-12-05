@@ -85,7 +85,7 @@ Measured with `bench.ps1` on Qwen3.6-35B-A3B, every expert memory-mapped from th
 
 **What the numbers show**
 - **Streaming works.** The SSD reads 300–500 MB/s during inference while free RAM sits near zero.
-- **Prompt reading is per-pass bound.** Every micro-batch makes one pass over all the experts, so a bigger batch means fewer passes: 4096 is 34% faster than 2048. A pass is limited by CPU matmul time more than by SSD reads (see [the prefetcher experiment](../experiments/prefetcher/README.md)). 8192 needs a compute buffer big enough to squeeze RAM until generation collapses.
+- **Prompt reading is per-pass bound.** Every micro-batch makes one pass over all the experts, so a bigger batch means fewer passes: 4096 is 34% faster than 2048. A pass is limited by CPU matmul time more than by SSD reads (see [the prefetcher experiment](../experiments/01-prefetcher/README.md)). 8192 needs a compute buffer big enough to squeeze RAM until generation collapses.
 - **Generation varies with free RAM.** It depends on how much of the hot expert set is still cached, so free RAM is the main lever.
 
 **Memory settings that mattered**

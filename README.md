@@ -15,9 +15,10 @@ PipoAI/
     openclaw/        # agent "max" (Telegram + Discord)
     hermes/          # planned
     mausbot/         # planned
-  experiments/       # research that isn't part of the running system
-    prefetcher/      # SSD expert prefetch: done, no speed-up
-    expert-preread/  # router-aware expert pre-read: planned
+  experiments/       # numbered research steps, done in order (see experiments/README.md)
+    01-prefetcher/       # outside SSD prefetcher: done, no speed-up
+    02-disk-health/      # drive health and raw read speed: measured
+    05-expert-preread/   # router-aware expert pre-read: planned
   apps/
     monitor/         # .exe + web app: planned
   docs/
@@ -32,8 +33,7 @@ PipoAI/
 | [Pipopiler](Pipopiler/README.md) | Streams mixture-of-experts weights from the SSD, so ~30B models run on 8 GB RAM and 4 GB VRAM. Serves fast / code / hard tiers on `127.0.0.1:8080/v1` and embeddings on `:8081`. | running |
 | [agents/openclaw](agents/openclaw/README.md) | OpenClaw agent `max`: local models only, memory search, web search (Parallel MCP), docs (Context7 MCP). | running |
 | [agents/hermes](agents/hermes/README.md), [agents/mausbot](agents/mausbot/README.md) | The rest of the agent team. | planned |
-| [experiments/prefetcher](experiments/prefetcher/README.md) | Outside-process SSD prefetcher. | done: no gain |
-| [experiments/expert-preread](experiments/expert-preread/README.md) | Router-aware expert pre-read inside llama.cpp (from kimi-k3-in-c). | designing |
+| [experiments](experiments/README.md) | Six numbered experiments on the SSD bottleneck, worked through in order: 1 prefetcher (no gain), 2 disk health, 3 disk competitors, 4 RAM headroom, 5 expert pre-read, 6 smaller quants. | 1 done, 2 measured |
 | [apps/monitor](apps/monitor/README.md) | Monitoring `.exe` and web app. | planned |
 
 ## Everyday commands

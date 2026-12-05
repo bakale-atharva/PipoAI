@@ -5,7 +5,9 @@
 #  3. Every few minutes: restarts the router if it died, and re-saves the prompt cache
 #     of whichever model is loaded when it has changed and the slot is idle (at most
 #     once per SaveEveryMin per model, to limit SSD wear).
-param([int]$CheckEverySec = 300, [int]$SaveEveryMin = 60)
+#  4. Every GatewayCheckSec: when the OpenClaw gateway (re)starts, runs preload.ps1 so the
+#     default model is loaded with a warm prompt cache before the first message arrives.
+param([int]$CheckEverySec = 300, [int]$SaveEveryMin = 60, [int]$GatewayCheckSec = 15)
 $ErrorActionPreference = 'Continue'
 . "$PSScriptRoot\config.ps1"
 
@@ -37,16 +39,37 @@ function Start-Model {   # start.ps1 starts whichever of the embeddings server /
     } else { Write-Log 'llama-server failed to start' }
 }
 
+function Invoke-Preload($why) {
+    Write-Log "preload ($why)"
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'preload.ps1') *>> $logFile
+}
+# The OpenClaw gateway is a node process whose command line mentions openclaw and gateway;
+# its process ids change whenever it (re)starts.
+function Get-GatewayKey {
+    $p = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -EA 0 | ? { $_.CommandLine -match 'openclaw' -and $_.CommandLine -match 'gateway' })
+    ($p.ProcessId | Sort) -join ','
+}
+
 Write-Log '--- service start'
 if (-not (Test-Server) -or -not (Test-Embed)) { Start-Model } else { Write-Log 'llama-server + embeddings already running' }
+$gwKey = Get-GatewayKey
+if ($gwKey) { Invoke-Preload 'service start, gateway running' }
 
 # Per-model bookkeeping: the router swaps models, so remember each one's last saved task.
 $lastSavedTask = @{}
 $lastSave = @{}
 $m0 = Get-LoadedModel
 if ($m0) { $lastSavedTask[$m0] = (Get-Slot $m0).id_task; $lastSave[$m0] = Get-Date }
+$nextCheck = (Get-Date).AddSeconds($CheckEverySec)
 while ($true) {
-    Start-Sleep $CheckEverySec
+    Start-Sleep $GatewayCheckSec
+    $k = Get-GatewayKey
+    if ($k -and $k -ne $gwKey) {
+        $gwKey = $k
+        if (Test-Server) { Invoke-Preload "gateway started (node pid $k)" }
+    } elseif (-not $k) { $gwKey = '' }
+    if ((Get-Date) -lt $nextCheck) { continue }
+    $nextCheck = (Get-Date).AddSeconds($CheckEverySec)
     if (-not (Test-Server)) { Write-Log 'llama-server down; restarting'; Start-Model; continue }
     if (-not (Test-Embed)) { Write-Log 'embeddings server down; restarting'; & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'start.ps1') *>> $logFile }
     $id = Get-LoadedModel

@@ -31,6 +31,7 @@ Pipopiler/
     bench.ps1              # prompt/gen tok/s, disk reads, RAM/VRAM   [-Model fast|code|hard]
     tool-test.ps1          # tool-call smoke test per model
     warm-cache.ps1         # save/restore each model's prompt KV cache
+    preload.ps1            # load the default model + restore its cache (runs when the gateway starts)
     download-model.ps1     # resumable download + SHA256 check
     pipopiler-service.ps1  # background service (keeps servers up, re-saves caches)
     install-autostart.ps1  # login item for the service
@@ -109,6 +110,20 @@ Measured with `bench.ps1` on Qwen3.6-35B-A3B, every expert memory-mapped from th
 2. restores the saved cache.
 
 After that it checks every 5 minutes. It restarts whichever server died, and re-saves a loaded model's cache when its slot changed and is idle, at most once per hour per model. That cap limits SSD writes in the worst case. A single instance is enforced with a mutex, and the log is `logs/service.log`.
+
+**Known gap (found 2026-12-05):** this llama-server build's `GET /slots` returns only `id`, `n_ctx`, `speculative` and `is_processing`, with no task id or cache size. So the "slot changed" check never fires, and the periodic re-save never runs. The saved cache files are only as new as the last manual `warm-cache.ps1 -Save`.
+
+**Startup preload (2026-12-05).** `preload.ps1` makes the default (fast) model ready before OpenClaw's first message:
+1. If another model is loaded, it waits until that model isn't mid-reply (up to 10 min), then loads the default model with `POST /models/load`.
+2. It restores the default model's saved prompt cache.
+3. If the default model is already loaded, it does nothing, so a live conversation's cache isn't overwritten.
+
+Three things run it:
+- the service, at start when the OpenClaw gateway is running;
+- the service, whenever the gateway (re)starts: it checks the gateway's node processes every 15 s;
+- `scripts/start-all.ps1`.
+
+Measured: switching from the hard model to fast took 10 s to load plus 1.8 s to restore 23.6k cached tokens. The next fast message then reads only the new tokens.
 
 **When the saved cache goes stale:** OpenClaw keeps date, time and session info out of the system prompt, so the saved prefix survives restarts and new days. It goes stale only when the system prompt itself changes (workspace files like `AGENTS.md`, `MEMORY.md`, `USER.md`, or tool and skill config). The next turn then pays one cold read, and the service re-saves within the hour.
 

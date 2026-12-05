@@ -3,9 +3,9 @@
 # how much RAM llama-server keeps for itself (compute buffer, KV cache, prompt cache, checkpoints),
 # runs them round-robin (-Rounds times each), then ALWAYS restores the normal router (start.ps1 +
 # cache restore). Each run: load + warm, a 2.7k-token prompt pass, then 96 generated tokens.
-# Usage: pwsh -File ram-ab.ps1 [-Rounds 3]
+# Usage: pwsh -File ram-ab.ps1 [-Set run1|run2] [-Rounds 3]
 # max can't reply while it runs (about 20-25 minutes).
-param([int]$Rounds = 3)
+param([string]$Set = 'run2', [int]$Rounds = 3)
 $ErrorActionPreference = 'Stop'
 $scripts = Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'Pipopiler\scripts'
 . "$scripts\config.ps1"
@@ -14,12 +14,28 @@ $base = "http://$($Pipo.Host):$($Pipo.Port)"
 $csv = Join-Path $Pipo.LogsDir 'ram-ab.csv'
 
 # --- variants: the hard model's normal section plus overrides ---
-$variants = [ordered]@{
-    'hard-base'   = @{}
-    'hard-ub1024' = @{ ub = 1024 }
-    'hard-c32k'   = @{ c = 32768 }
-    'hard-lean'   = @{ ub = 1024; c = 32768; 'cache-ram' = 0; 'ctx-checkpoints' = 8 }
+$sets = @{
+    run1 = [ordered]@{
+        'hard-base'   = @{}
+        'hard-ub1024' = @{ ub = 1024 }
+        'hard-c32k'   = @{ c = 32768 }
+        'hard-lean'   = @{ ub = 1024; c = 32768; 'cache-ram' = 0; 'ctx-checkpoints' = 8 }
+    }
+    run2 = [ordered]@{
+        'hard-base'         = @{}
+        'hard-c32k'         = @{ c = 32768 }
+        'hard-q4kv'         = @{ ctk = 'q4_0'; ctv = 'q4_0' }
+        'hard-q4kv-nocache' = @{ ctk = 'q4_0'; ctv = 'q4_0'; 'cache-ram' = 0 }
+    }
+    run3 = [ordered]@{
+        'hard-base'      = @{}
+        'hard-c32k'      = @{ c = 32768 }
+        'hard-c48k-q4kv' = @{ c = 49152; ctk = 'q4_0'; ctv = 'q4_0' }
+        'hard-c32k-q4kv' = @{ c = 32768; ctk = 'q4_0'; ctv = 'q4_0' }
+    }
 }
+$variants = $sets[$Set]
+if (-not $variants) { throw "unknown -Set $Set (known: $($sets.Keys -join ', '))" }
 $normalIni = Get-Content (Join-Path $Pipo.LogsDir 'router.ini')
 $start = [array]::IndexOf($normalIni, "[$hard]")
 if ($start -lt 0) { throw "no [$hard] section in router.ini" }

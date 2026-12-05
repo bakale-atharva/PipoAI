@@ -33,10 +33,25 @@ Numbers are the mean, with the range over 3 rounds in brackets. Free RAM was 0�
 - **Caveat:** `hard-base` ran at 1.25 tok/s here but 2.7–2.9 tok/s in the profile runs earlier the same day. The machine had less free RAM during this run. That fits the finding (the hard model sits on a RAM cliff, where a few hundred MB swing the speed a lot), but it means absolute numbers vary with what else is open.
 - The script's "llama private MB" column isn't reliable: the counter doesn't capture llama-server's GPU-pinned host memory. It's left out above.
 
-## Next: run 2 (planned)
-Keep the full 64k context but halve the KV cache another way, and repeat the baseline:
-- `hard-base` again, `hard-c32k` again, and **`hard-q4kv`**: context 65,536 with KV q4_0 instead of q8_0, the same memory as `c32k` without losing context. The code model already uses q4_0.
-- If `hard-q4kv` matches `c32k`, switch the hard model to it in `Pipopiler/scripts/config.ps1` and check reply quality on a few real questions.
+## Results: run 2 (2026-12-05)
+Can the full 64k context keep the gain if the KV cache is stored as q4_0 instead? `ram-ab.ps1 -Set run2`, 3 rounds:
+
+| Version | What changes | Generation tok/s | Prompt tok/s | SSD MB per token | vs base |
+|---|---|---|---|---|---|
+| `hard-base` | today's settings | 1.18 (1.11–1.25) | 54.4 | 478 | — |
+| `hard-c32k` | context 32,768 | **1.89** (1.83–1.97) | 65.6 | 284 | **+60%** |
+| `hard-q4kv` | context 65,536, KV q4_0 | 1.53 (1.46–1.64) | 59.6 | 360 | +30% |
+| `hard-q4kv-nocache` | same, plus `cache-ram 0` | 1.46 (1.37–1.53) | 59.9 | 380 | +24% |
+
+**What it means:**
+- **Run 1 repeats:** base is again the slowest, and `c32k` again gives about +60%.
+- **q4_0 KV at 64k gains only about half as much** (+30%), although on paper it saves about the same KV memory as `c32k`. So the context length must also size other buffers, not only the KV cache.
+- **The RAM prompt cache isn't the problem:** removing it made no difference (within the noise).
+- No version hurts prompt speed.
+- **The trade-off:** `c32k` gives +60% but leaves only ~9k tokens for conversation after OpenClaw's ~23k-token system prompt. q4_0 at 64k keeps the context but gives only +30%.
+
+## Run 3 (running)
+Look for a middle ground: `hard-base`, `hard-c32k`, **`hard-c48k-q4kv`** (context 49,152, KV q4_0; ~25k tokens left for conversation) and **`hard-c32k-q4kv`** (the smallest of all, to see how far the gain goes). No settings change until you choose.
 
 ## Files
 | File | Purpose |

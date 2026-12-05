@@ -1,6 +1,6 @@
 # Experiment 5: router-aware expert pre-read (planned)
 
-**Status:** not started. Being designed (brainstorm in progress). Plan: [`docs/plans/ROUTER.md`](../../docs/plans/ROUTER.md), step 7.
+**Status:** not started. Being designed (brainstorm in progress). Plan: [`docs/plans/EXPERTPRE-READ.md`](../../docs/plans/EXPERTPRE-READ.md) (approved 2026-12-05; origin: ROUTER.md step 7).
 
 **Idea (from kimi-k3-in-c):** once llama.cpp's MoE router has picked the top-k experts for a layer, read exactly those experts' slices from the SSD in parallel (`PrefetchVirtualMemory`, high queue depth), instead of letting Windows page them in on demand in small chunks. The [outside prefetcher](../01-prefetcher/README.md) couldn't see the router's choices, which is probably why it gave no gain.
 

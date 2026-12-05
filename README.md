@@ -25,7 +25,7 @@ PipoAI/
   apps/
     monitor/         # .exe + web app: planned
   docs/
-    plans/           # implementation plans (PIPOPILER.MD phases 1-6, ROUTER.md phase 7)
+    plans/           # implementation plans (PIPOPILER.MD phases 1-6, ROUTER.md phase 7, EXPERTPRE-READ.md experiment 5)
     specs/           # design specs from brainstorms
 ```
 

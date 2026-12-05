@@ -18,7 +18,10 @@ PipoAI/
   experiments/       # numbered research steps, done in order (see experiments/README.md)
     01-prefetcher/       # outside SSD prefetcher: done, no speed-up
     02-disk-health/      # drive health and raw read speed: measured
+    03-disk-competitors/ # what else uses the SSD during generation: next
+    04-ram-headroom/     # free RAM vs speed: planned
     05-expert-preread/   # router-aware expert pre-read: planned
+    06-smaller-quants/   # fewer bytes per token: planned
   apps/
     monitor/         # .exe + web app: planned
   docs/

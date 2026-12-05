@@ -63,7 +63,7 @@ Background: Windows Search running; Defender service stopped (McAfee's firewall 
 - Search can stay on. If it's ever seen indexing heavily during a hard-model run, the lasting fix is Indexing Options → Modify → untick `D:\PipoAI`.
 
 ## Drive temperature under load
-Read in an admin shell during the Search-on runs: **77–80 °C, against a TemperatureMax of 81 °C** (14 readings).
+Read in an admin shell: **77–80 °C during the Search-on runs (14 readings) and 76–79 °C during the Search-off runs (12 readings), against a TemperatureMax of 81 °C.** The drive was about equally hot in both sets, so heat didn't tilt the A/B.
 - The drive works right at its thermal limit while streaming experts, so it's very likely slowing itself down.
 - That probably explains why large reads come in at about half the rated speed ([experiment 2](../02-disk-health/README.md)), and why speeds drift between runs.
 - You decided not to pursue cooling as an experiment.

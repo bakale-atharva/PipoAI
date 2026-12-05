@@ -22,14 +22,18 @@ Pipopiler runs a ~30B mixture-of-experts LLM on a laptop that has far less memor
 
 ```
 Pipopiler/
-  config.ps1           # single source of truth for paths and tuning values
-  download-model.ps1   # resumable download + SHA256 check        (phase 2)
-  start.ps1 / stop.ps1 # llama-server with the streaming flags     (phase 3)
-  bench.ps1            # prompt/gen tok/s, disk reads, RAM/VRAM     (phase 3)
-  openclaw-apply.ps1   # point OpenClaw at the server               (phase 4)
-  openclaw-revert.ps1  # go back to LM Studio qwen3.5-4b            (phase 4)
-  warm-cache.ps1       # save/restore prompt KV cache               (phase 5)
-  install-autostart.ps1                                             (phase 5)
+  scripts/
+    config.ps1           # single source of truth for paths and tuning values
+    download-model.ps1   # resumable download + SHA256 check        (phase 2)
+    start.ps1 / stop.ps1 # router + embeddings servers              (phase 3, 7)
+    bench.ps1            # prompt/gen tok/s, disk reads, RAM/VRAM     (phase 3)
+    tool-test.ps1        # tool-call smoke test per model           (phase 7)
+    openclaw-apply.ps1   # point OpenClaw at the server               (phase 4)
+    openclaw-revert.ps1  # go back to LM Studio qwen3.5-4b            (phase 4)
+    warm-cache.ps1       # save/restore prompt KV cache               (phase 5)
+    pipopiler-service.ps1 / install-autostart.ps1                    (phase 5)
+  openclaw/              # OpenClaw config patches
+  prefetcher/            # expert prefetch experiment (no speed-up)
   bin/ models/ kvcache/ logs/    # git-ignored, machine-local
 ```
 
@@ -54,7 +58,7 @@ Pipopiler/
 Set up a fresh machine with:
 
 ```powershell
-pwsh -File download-model.ps1      # resumable; checks SHA256 against config.ps1
+pwsh -File scripts\download-model.ps1      # resumable; checks SHA256 against scripts\config.ps1
 gh release download b12973 --repo ggml-org/llama.cpp -D bin\_dl -p 'llama-b12973-bin-win-cuda-13.5-x64.zip' -p 'cudart-llama-bin-win-cuda-13.5-x64.zip'
 # extract both zips into bin\llama-b12973\
 ```

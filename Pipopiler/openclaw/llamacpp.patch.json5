@@ -102,8 +102,21 @@
       remote: { baseUrl: "http://127.0.0.1:8081/v1", apiKey: "pipopiler-local" },
     },
   },
-  // Web search grounds the small models (needs the duckduckgo plugin; no API key).
+  // Web search: Parallel's free hosted MCP (no account or key; queries go to parallel.ai).
+  // DuckDuckGo challenges every request from Node, so the built-in web_search is off;
+  // the built-in web_fetch stays (it fetches pages from this machine).
   tools: {
-    web: { search: { enabled: true, provider: "duckduckgo", maxResults: 5 } },
+    web: { search: { enabled: false } },
+  },
+  mcp: {
+    servers: {
+      "parallel-search": {
+        url: "https://search.parallel.ai/mcp",
+        transport: "streamable-http",
+        requestTimeoutMs: 60000,
+        // send_feedback would let the bot post reports to Parallel; hide it
+        toolFilter: { exclude: ["send_feedback"] },
+      },
+    },
   },
 }

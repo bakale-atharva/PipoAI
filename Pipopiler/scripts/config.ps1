@@ -2,16 +2,17 @@
 # Dot-source from other scripts:  . "$PSScriptRoot\config.ps1"
 
 $Pipo = [ordered]@{
-    Root          = $PSScriptRoot
-    ModelsDir     = Join-Path $PSScriptRoot 'models'
-    KvCacheDir    = Join-Path $PSScriptRoot 'kvcache'
-    LogsDir       = Join-Path $PSScriptRoot 'logs'
-    BinDir        = Join-Path $PSScriptRoot 'bin'
+    # scripts live in Pipopiler\scripts\; data folders stay at the Pipopiler root
+    Root          = Split-Path $PSScriptRoot
+    ModelsDir     = Join-Path (Split-Path $PSScriptRoot) 'models'
+    KvCacheDir    = Join-Path (Split-Path $PSScriptRoot) 'kvcache'
+    LogsDir       = Join-Path (Split-Path $PSScriptRoot) 'logs'
+    BinDir        = Join-Path (Split-Path $PSScriptRoot) 'bin'
 
     # Official llama.cpp CUDA 13.5 build (LM Studio's bundled exe can't run standalone).
     # Fetch: gh release download b12973 --repo ggml-org/llama.cpp -p 'llama-b12973-bin-win-cuda-13.5-x64.zip' -p 'cudart-llama-bin-win-cuda-13.5-x64.zip'
     LlamaBuild    = 'b12973'
-    ServerExe     = Join-Path $PSScriptRoot 'bin\llama-b12973\llama-server.exe'
+    ServerExe     = Join-Path (Split-Path $PSScriptRoot) 'bin\llama-b12973\llama-server.exe'
 
     # Router (phase 7): one llama-server process; each model runs as a child process,
     # loaded when a request names it. --models-max 1 keeps only one model in VRAM/RAM.

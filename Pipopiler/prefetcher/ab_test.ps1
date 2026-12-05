@@ -1,7 +1,7 @@
 # A/B benchmark: llama-server prompt pass with and without the prefetcher.
 # Usage: pwsh -File ab_test.ps1 [-Depths 0,1,2,0] [-PromptTokens 2000]
 param([int[]]$Depths = @(0, 1, 2, 0), [int]$PromptTokens = 2000, [int]$GenTokens = 32)
-$P = Split-Path $PSScriptRoot
+$P = Join-Path (Split-Path $PSScriptRoot) 'scripts'
 . "$P\config.ps1"
 $base = "http://$($Pipo.Host):$($Pipo.Port)"
 foreach ($d in $Depths) {

@@ -8,7 +8,7 @@ $svc = Join-Path $PSScriptRoot 'pipopiler-service.ps1'
 $pwsh = (Get-Command pwsh).Source
 @"
 @echo off
-rem Pipopiler: LM Studio embeddings + SSD-streamed llama-server + prompt-cache restore
+rem Pipopiler: embeddings server + model router + prompt-cache restore
 start "" /min "$pwsh" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "$svc"
 "@ | Set-Content -Encoding ascii $cmd
 Write-Host "installed $cmd"

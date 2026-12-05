@@ -27,7 +27,7 @@ The CPU is mostly waiting. Each generated token reads about 216 MB of experts fr
 | 1 | [Outside prefetcher](01-prefetcher/README.md) | Can a separate process read the next layer's experts ahead of time? | done: no gain |
 | 2 | [Disk health and raw speed](02-disk-health/README.md) | Is the drive itself healthy, and what can it deliver for small vs large reads? | measured; 2 checks left for you |
 | 3 | [Disk competitors](03-disk-competitors/README.md) | What else reads or writes the SSD during generation (pagefile, Windows Search, Defender, OneDrive)? | run 1 done: the pagefile (memory pressure) is the competitor; Search A/B waits on you |
-| 4 | [RAM headroom](04-ram-headroom/README.md) | How much faster is generation with more free RAM (apps closed, pagefile quiet)? | runs 1–2 done: 32k context gives +60% generation speed, q4_0 KV at 64k gives +30%; run 3 running |
+| 4 | [RAM headroom](04-ram-headroom/README.md) | How much faster is generation with more free RAM (apps closed, pagefile quiet)? | runs 1–3 done: a shorter context gives +17% to +60% (more when RAM is tighter); setting choice waits on you |
 | 5 | [Router-aware expert pre-read](05-expert-preread/README.md) | Inside llama.cpp, read the experts the router picked in a few large reads instead of thousands of ~38 KB page faults. | planned |
 | 6 | [Smaller quantizations](06-smaller-quants/README.md) | Do smaller code/hard quants (fewer bytes per token) keep enough quality to be worth it? | planned |
 

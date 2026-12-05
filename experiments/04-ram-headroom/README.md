@@ -1,6 +1,6 @@
 # Experiment 4: RAM headroom
 
-**Status:** run 1 done on 2026-12-05. Giving experts a few hundred MB more RAM made the hard model generate **~1.6–1.8x faster**. Settings aren't changed yet; one follow-up A/B is planned (below).
+**Status:** runs 1–3 done on 2026-12-05. A shorter context made the hard model generate **17–60% faster**: the tighter RAM is, the bigger the gain. The direction held in every round. Settings aren't changed yet: the choice is in the summary below.
 
 **Question:** how much faster does the hard model generate when Windows has more free RAM to keep experts cached?
 
@@ -50,8 +50,34 @@ Can the full 64k context keep the gain if the KV cache is stored as q4_0 instead
 - No version hurts prompt speed.
 - **The trade-off:** `c32k` gives +60% but leaves only ~9k tokens for conversation after OpenClaw's ~23k-token system prompt. q4_0 at 64k keeps the context but gives only +30%.
 
-## Run 3 (running)
-Look for a middle ground: `hard-base`, `hard-c32k`, **`hard-c48k-q4kv`** (context 49,152, KV q4_0; ~25k tokens left for conversation) and **`hard-c32k-q4kv`** (the smallest of all, to see how far the gain goes). No settings change until you choose.
+## Results: run 3 (2026-12-05)
+Looking for a middle ground. `ram-ab.ps1 -Set run3`, generation tok/s per round:
+
+| Version | Round 1 | Round 2 | Round 3 | Mean | vs base, same round |
+|---|---|---|---|---|---|
+| `hard-base` | 2.66 | 2.27 | 1.91 | 2.28 | — |
+| `hard-c32k` | **3.37** | **2.61** | **2.45** | **2.81** | +15% to +28% (avg +23%) |
+| `hard-c48k-q4kv` (context 49,152, KV q4_0) | 3.26 | 2.49 | 2.24 | 2.66 | +10% to +23% (avg +17%) |
+| `hard-c32k-q4kv` | 3.00 | 2.59 | 2.16 | 2.58 | +13% to +14% (avg +13%) |
+
+Prompt speed: 57–68 tok/s for every version. SSD MB per token: base 235, the others 193–202.
+
+**What it means:**
+- **The order matches runs 1–2:** 32k is fastest and today's settings are slowest, in every round.
+- **The gains are smaller this time**, because the laptop had more free RAM: base started at 2.66 tok/s, against 1.2 in runs 1–2, and the pagefile was fuller (15–25% against 12%), so Windows had pushed other apps out. **The tighter RAM is, the more these settings help.**
+- **Speeds slid down across the run** for every version as free RAM shrank, so compare within a round, not across rounds.
+- **q4_0 KV doesn't add speed on top of 32k** (it's slightly slower), so q8_0 stays the better KV type at 32k.
+- **How it works isn't settled:** with all layers on the GPU, the KV cache probably sits in VRAM, so the RAM saving likely comes from host-side buffers that grow with the context. The measured effect is what counts here.
+
+## Summary of runs 1–3: the choice
+| Option | Speed gain over today | Room for conversation (after the ~23k-token system prompt) |
+|---|---|---|
+| Keep today's settings (64k context, KV q8_0) | — | ~41k tokens |
+| 64k context, KV q4_0 | +30% (run 2) | ~41k tokens |
+| 48k context, KV q4_0 | +17% (run 3) | ~25k tokens |
+| 32k context, KV q8_0 | +23% to +60% (all three runs) | ~9k tokens |
+
+Changing the context also means updating the hard model's `contextWindow` in `agents/openclaw/config/llamacpp.patch.json5`, so OpenClaw compacts the conversation before it overflows. Nothing has been changed yet.
 
 ## Files
 | File | Purpose |

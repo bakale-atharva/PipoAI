@@ -68,7 +68,10 @@ $Pipo.Models = [ordered]@{
     'qwen3.6-35b-a3b' = [ordered]@{
         Tier = 'hard'; Repo = 'ggml-org/Qwen3.6-35B-A3B-GGUF'; File = 'Qwen3.6-35B-A3B-Q4_K_M.gguf'
         Sha256 = 'f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8'
-        Ctx = 65536; NCpuMoe = 99; KvType = 'q8_0'; Batch = 4096; UBatch = 4096
+        # Experiment 4 (experiments/04-ram-headroom): a shorter context leaves experts more RAM.
+        # 48k + q4_0 KV generated +17% vs 64k/q8 (more when RAM is tight) and keeps ~25k tokens
+        # for conversation after OpenClaw's ~23k system prompt. 32k was faster (+23-60%) but too small.
+        Ctx = 49152; NCpuMoe = 99; KvType = 'q4_0'; Batch = 4096; UBatch = 4096
         # hybrid recurrent layers: no --cache-reuse; dense checkpoints so new sessions reuse the prefix
         Extra = [ordered]@{ 'checkpoint-min-step' = 512; 'ctx-checkpoints' = 24 }
     }

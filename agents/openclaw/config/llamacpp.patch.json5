@@ -45,8 +45,9 @@
             input: ["text"],
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
             compat: { supportsTools: true },
-            contextWindow: 65536,
-            contextTokens: 56000,
+            // 48k + q4_0 KV since experiment 4 (Pipopiler/scripts/config.ps1); budget leaves room for maxTokens
+            contextWindow: 49152,
+            contextTokens: 40000,
             maxTokens: 8192,
           },
         ],

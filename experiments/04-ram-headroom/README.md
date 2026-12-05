@@ -1,6 +1,6 @@
 # Experiment 4: RAM headroom
 
-**Status:** runs 1–3 done on 2026-12-05. A shorter context made the hard model generate **17–60% faster**: the tighter RAM is, the bigger the gain. The direction held in every round. Settings aren't changed yet: the choice is in the summary below.
+**Status:** runs 1–3 done on 2026-12-05. A shorter context made the hard model generate **17–60% faster**: the tighter RAM is, the bigger the gain. The direction held in every round. The hard model now runs with **48k context + q4_0 KV** (see Decision).
 
 **Question:** how much faster does the hard model generate when Windows has more free RAM to keep experts cached?
 
@@ -77,7 +77,12 @@ Prompt speed: 57–68 tok/s for every version. SSD MB per token: base 235, the o
 | 48k context, KV q4_0 | +17% (run 3) | ~25k tokens |
 | 32k context, KV q8_0 | +23% to +60% (all three runs) | ~9k tokens |
 
-Changing the context also means updating the hard model's `contextWindow` in `agents/openclaw/config/llamacpp.patch.json5`, so OpenClaw compacts the conversation before it overflows. Nothing has been changed yet.
+## Decision (2026-12-05): 48k + q4_0 KV
+You chose **48k context with a q4_0 KV cache**, and it's now live:
+- `Pipopiler/scripts/config.ps1`: the hard model uses `Ctx = 49152`, `KvType = 'q4_0'`.
+- `agents/openclaw/config/llamacpp.patch.json5`: `contextWindow 49152`, `contextTokens 40000` (it leaves room for the 8,192-token reply limit), applied with `openclaw-apply.ps1`.
+
+**Checked after the switch:** the router restarted with the new preset. A direct quality check on the hard model answered a two-part reasoning question correctly ($0.05; 17:35) at 1.67 tok/s, and made a correct tool call (`get_weather {"city":"Pune"}`). Not yet checked: a full OpenClaw conversation on `/model hard`.
 
 ## Files
 | File | Purpose |

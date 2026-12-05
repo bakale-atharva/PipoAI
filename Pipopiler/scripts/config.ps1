@@ -12,7 +12,13 @@ $Pipo = [ordered]@{
     # Official llama.cpp CUDA 13.5 build (LM Studio's bundled exe can't run standalone).
     # Fetch: gh release download b12973 --repo ggml-org/llama.cpp -p 'llama-b12973-bin-win-cuda-13.5-x64.zip' -p 'cudart-llama-bin-win-cuda-13.5-x64.zip'
     LlamaBuild    = 'b12973'
-    ServerExe     = Join-Path (Split-Path $PSScriptRoot) 'bin\llama-b12973\llama-server.exe'
+    OfficialExe   = Join-Path (Split-Path $PSScriptRoot) 'bin\llama-b12973\llama-server.exe'
+    # Experiment 5 (experiments/05-expert-preread): a copy of the official folder with our patched
+    # ggml-cpu-icelake.dll, which pre-reads the experts the router picked in large pieces.
+    # +46% generation on the hard model, identical output. Built by experiments/05-expert-preread/build.ps1.
+    # Revert: ServerExe = OfficialExe and PreRead = $false, then restart (scripts\stop-all + start-all).
+    ServerExe     = Join-Path (Split-Path $PSScriptRoot) 'bin\llama-b12973-preread\llama-server.exe'
+    PreRead       = $true       # sets PIPO_PREREAD=1 for the servers start.ps1 launches
 
     # Router (phase 7): one llama-server process; each model runs as a child process,
     # loaded when a request names it. --models-max 1 keeps only one model in VRAM/RAM.

@@ -159,7 +159,7 @@ This idea comes from kimi-k3-in-c. Its engine knows which experts the router pic
 - **Fair A/B:** repeat runs, report the noise floor, and check that output tokens are identical, as kimi-k3-in-c does.
 - **Expected gain:** a guessed 10–30% on reply speed, not yet measured.
 
-Status: **not started**. It needs its own design pass after steps 1–6.
+Status: **done (2026-12-05)** as experiment 5: +46% generation on the hard model, identical output, now the default. See `docs/plans/EXPERTPRE-READ.md` and `experiments/05-expert-preread/README.md`.
 
 ## Step 6: Cleanup and docs
 - After steps 3–4 pass, permanently delete `models\Qwen3.6-35B-A3B-Q4_K_M.gguf` (19.1 GB), as you decided, and remove the `max` entries.

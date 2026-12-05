@@ -45,7 +45,7 @@ To start or stop the whole stack (engine + OpenClaw gateway), use `../scripts/st
 |---|---|---|---|---|---|---|
 | **fast** (default) | Qwen3.5-4B Q4_K_M | fully on GPU | 64k, KV q4_0 | ~1,750 | ~49 | ~8 s |
 | **code** | Qwen3-Coder-30B-A3B UD-Q4_K_XL (17.7 GB) | experts from SSD | 32k, KV q4_0 | 87–89 | ~1.3 | ~26 s |
-| **hard** | Qwen3.6-35B-A3B Q4_K_M (19.1 GB) | experts from SSD | 48k, KV q4_0 ([experiment 4](../experiments/04-ram-headroom/README.md)) | 42–71 | 1.8–3.4 | ~30–60 s |
+| **hard** | Qwen3.6-35B-A3B Q4_K_M (19.1 GB) | experts from SSD, pre-read on ([experiment 5](../experiments/05-expert-preread/README.md)) | 48k, KV q4_0 ([experiment 4](../experiments/04-ram-headroom/README.md)) | 42–71 | 1.8–3.4 | ~30–60 s |
 
 Measured 2026-12-04 with LM Studio closed, a 2k-token prompt and 64 generated tokens. All three pass the tool-call test (`tool-test.ps1`).
 
@@ -59,7 +59,7 @@ Fetch the server on a fresh machine:
 
 ```powershell
 gh release download b12973 --repo ggml-org/llama.cpp -D bin\_dl -p 'llama-b12973-bin-win-cuda-13.5-x64.zip' -p 'cudart-llama-bin-win-cuda-13.5-x64.zip'
-# extract both zips into bin\llama-b12973\ ; models: scripts\download-model.ps1 -Repo <hf repo> -File <gguf> -Sha256 <oid>
+# extract both zips into bin\llama-b12973\ ; then experiments\05-expert-preread\build.ps1 makes bin\llama-b12973-preread\ (the default ServerExe) ; models: scripts\download-model.ps1 -Repo <hf repo> -File <gguf> -Sha256 <oid>
 ```
 
 llama.cpp `b12973` (Windows CUDA 13.5 build) is used because it has `--n-cpu-moe`, `--slot-save-path` and router mode. LM Studio's bundled `llama-server.exe` won't run outside LM Studio.

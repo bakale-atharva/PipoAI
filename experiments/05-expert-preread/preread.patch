@@ -1,0 +1,88 @@
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
+index 56943f0..6fe6e87 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -1690,6 +1690,73 @@ static void ggml_compute_forward_mul_mat_id_scale(
+     }
+ }
+ 
++#if defined(_WIN32)
++// PipoAI experiment 5: router-aware expert pre-read.
++// After the router has picked the experts for this op, ask Windows to page in exactly those
++// experts' weight blocks (contiguous, ~0.6 MB each) with large parallel reads, instead of
++// letting the compute threads fault them in a few KB at a time. A hint only: failures are
++// ignored and the maths is unchanged. Enabled with PIPO_PREREAD=1; PIPO_PREREAD_LOG=1 prints
++// a counter to stderr every 1000 calls.
++typedef BOOL (WINAPI * pipo_prefetch_fn)(HANDLE, ULONG_PTR, PWIN32_MEMORY_RANGE_ENTRY, ULONG);
++static int              pipo_preread_state = -1;   // -1 unknown, 0 off, 1 on
++static int              pipo_preread_log   = 0;
++static pipo_prefetch_fn pipo_prefetch      = NULL;
++static int64_t          pipo_preread_calls = 0;
++static int64_t          pipo_preread_bytes = 0;
++
++static void pipo_preread_init(void) {
++    const char * e = getenv("PIPO_PREREAD");
++    const char * l = getenv("PIPO_PREREAD_LOG");
++    pipo_preread_log = l && l[0] == '1';
++    if (e && e[0] == '1') {
++        pipo_prefetch = (pipo_prefetch_fn) GetProcAddress(GetModuleHandleA("kernel32.dll"), "PrefetchVirtualMemory");
++    }
++    pipo_preread_state = pipo_prefetch != NULL;
++    if (pipo_preread_log) {
++        fprintf(stderr, "pipo-preread: %s\n", pipo_preread_state ? "on" : "off");
++    }
++}
++
++// called by thread 0 only, after matrix_row_counts has been filled
++static void pipo_preread_experts(const struct ggml_tensor * src0, const int64_t * counts, int n_as, size_t nb02) {
++    if (pipo_preread_state < 0) {
++        pipo_preread_init();
++    }
++    if (!pipo_preread_state || src0->data == NULL) {
++        return;
++    }
++    WIN32_MEMORY_RANGE_ENTRY ranges[64];
++    ULONG n = 0;
++    size_t bytes = 0;
++    for (int e = 0; e < n_as; ++e) {
++        if (counts[e] <= 0) {
++            continue;
++        }
++        if (n == 64) {   // big batch: nearly every expert is used, read the whole tensor
++            ranges[0].VirtualAddress = src0->data;
++            ranges[0].NumberOfBytes  = nb02 * (size_t) n_as;
++            n = 1;
++            bytes = ranges[0].NumberOfBytes;
++            break;
++        }
++        ranges[n].VirtualAddress = (char *) src0->data + (size_t) e * nb02;
++        ranges[n].NumberOfBytes  = nb02;
++        bytes += nb02;
++        n++;
++    }
++    if (n == 0) {
++        return;
++    }
++    pipo_prefetch(GetCurrentProcess(), n, ranges, 0);
++    pipo_preread_calls++;
++    pipo_preread_bytes += (int64_t) bytes;
++    if (pipo_preread_log && pipo_preread_calls % 1000 == 0) {
++        fprintf(stderr, "pipo-preread: %lld calls, %.1f MB requested\n",
++                (long long) pipo_preread_calls, pipo_preread_bytes / 1048576.0);
++    }
++}
++#endif
++
+ static void ggml_compute_forward_mul_mat_id(
+         const struct ggml_compute_params * params,
+               struct ggml_tensor * dst) {
+@@ -1809,6 +1876,9 @@ static void ggml_compute_forward_mul_mat_id(
+                 matrix_row_counts[i02] += 1;
+             }
+         }
++#if defined(_WIN32)
++        pipo_preread_experts(src0, matrix_row_counts, n_as, nb02);
++#endif
+     }
+ 
+     // reset current_chunk

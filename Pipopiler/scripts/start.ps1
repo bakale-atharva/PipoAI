@@ -13,7 +13,9 @@ New-Item -ItemType Directory -Force $Pipo.LogsDir, $Pipo.KvCacheDir | Out-Null
 # (Start-Process -Redirect* makes callers' pipes hang until the server exits).
 function Start-Detached([string[]]$argv, [string]$log) {
     $q = { param($s) if ($s -match '[\s"]') { '"' + ($s -replace '"', '\"') + '"' } else { $s } }
-    $cmdline = 'cmd.exe /c "' + (& $q $Pipo.ServerExe) + ' ' + (($argv | % { & $q "$_" }) -join ' ') + " > `"$log`" 2>&1`""
+    # WMI-launched processes don't inherit this shell's environment, so set the switch inside cmd
+    $envSet = if ($Pipo.PreRead) { 'set PIPO_PREREAD=1&& ' } else { '' }
+    $cmdline = 'cmd.exe /c "' + $envSet + (& $q $Pipo.ServerExe) + ' ' + (($argv | % { & $q "$_" }) -join ' ') + " > `"$log`" 2>&1`""
     $r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdline; CurrentDirectory = $Pipo.Root }
     if ($r.ReturnValue -ne 0) { throw "process create failed ($($r.ReturnValue))" }
     Start-Sleep 2

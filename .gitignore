@@ -21,3 +21,6 @@ desktop.ini
 
 __pycache__/
 *.pyc
+
+# experiment 5: llama.cpp source and build tree
+experiments/05-expert-preread/work/

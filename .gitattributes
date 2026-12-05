@@ -1,0 +1,2 @@
+# keep patches byte-exact (LF) so git apply works against llama.cpp's LF sources
+*.patch -text

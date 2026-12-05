@@ -1,6 +1,6 @@
 # Experiment 7: LittleBit sub-1-bit models
 
-**Status:** reviewed on 2026-12-05. **Parked: the llama.cpp patch is small and safe, but no published checkpoint is worth running here.** Nothing was built or downloaded. Revisit when a properly trained, larger checkpoint is published (see [Review](#review-2026-12-05)).
+**Status:** **closed on 2026-12-05: won't use.** The llama.cpp patch is small and safe, but no published checkpoint is worth running here (see [Review](#review-2026-12-05)). Nothing was built or downloaded.
 
 **Question:** can a LittleBit model (0.1–0.55 bits per weight) run here through a patched llama.cpp, and is it fast and good enough to beat the fast or hard model on some tasks?
 
@@ -59,5 +59,4 @@ Step 1 of the plan: read the code and the checkpoints before building or downloa
 ### Verdict
 - **The method's promise needs training we can't do:** a big model trained into a tiny file that fits in 4 GB of VRAM. Every published checkpoint either skipped that training or got too little of it.
 - **Today, normal quants win:** a standard quantization of a smaller model beats a LittleBit file of the same size on quality and speed. Experiment 6 just showed lower-bit normal quants work well here.
-- **Parked:** no build and no download.
-- **Revisit if** Samsung or another group publishes a fully trained LittleBit checkpoint of a 14B+ model (ideally MoE) whose quality is close to a normal Q4. The patch can then be built the same way as experiment 5.
+- **Closed (your decision, 2026-12-05):** we won't use LittleBit. No build and no download.

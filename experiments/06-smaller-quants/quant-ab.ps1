@@ -1,28 +1,37 @@
-# Experiment 6: smaller quantizations of the hard model, tested with the current settings.
+# Experiment 6: smaller quantizations of the hard or code model, tested with the current settings.
 # Starts a temporary router (same flags as the normal one, PIPO_PREREAD=1 like start.ps1) whose
-# preset INI adds one section per candidate file. Each section is a copy of the hard model's normal
-# section (48k ctx, q4_0 KV, n-cpu-moe 99, batch 4096...) with only "model =" changed.
+# preset INI adds one section per candidate file. Each section is a copy of that model's normal
+# section (context, KV type, n-cpu-moe, batch...) with only "model =" changed. The first arm is the
+# file the model uses now.
 #   Speed:   -Rounds rounds, order rotated; each run = load, 2.7k-token prompt pass, 96 tokens at temp 0.
-#   Quality: fixed tasks at temp 0, thinking off: short reasoning questions with known answers,
-#            tool calls (name + arguments checked), one short explanation saved for reading.
+#   Quality: fixed tasks at temp 0, thinking off: short questions with known answers (reasoning for
+#            hard, code reading for code), tool calls (name + arguments checked), one longer answer
+#            saved for reading.
 # Rows go to Pipopiler/logs/quant-ab.csv and quant-quality.csv; answers to results/quality-<arm>.md.
 # The normal router is ALWAYS restored afterwards. max can't reply while it runs.
-# Usage: pwsh -File quant-ab.ps1 [-Rounds 3] [-SkipSpeed] [-SkipQuality]
-param([int]$Rounds = 3, [switch]$SkipSpeed, [switch]$SkipQuality)
+# Usage: pwsh -File quant-ab.ps1 [-Model hard|code] [-Rounds 3] [-SkipSpeed] [-SkipQuality]
+param([ValidateSet('hard', 'code')][string]$Model = 'hard', [int]$Rounds = 3, [switch]$SkipSpeed, [switch]$SkipQuality)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
 $scripts = Join-Path $root 'Pipopiler\scripts'
 . "$scripts\config.ps1"
-$hard = Get-PipoModel hard
+$hard = Get-PipoModel $Model          # the model under test (name kept from the hard-only version)
 $base = "http://$($Pipo.Host):$($Pipo.Port)"
 $resDir = Join-Path $PSScriptRoot 'results'; New-Item -ItemType Directory -Force $resDir | Out-Null
 
-$arms = [ordered]@{
-    'hard-q4km'    = $Pipo.Models[$hard].Path
-    'hard-q3kxl'   = Join-Path $Pipo.ModelsDir 'Qwen3.6-35B-A3B-UD-Q3_K_XL.gguf'
-    'hard-iq3xxs'  = Join-Path $Pipo.ModelsDir 'Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf'
+$candidates = @{
+    hard = [ordered]@{ 'hard-q3kxl' = 'Qwen3.6-35B-A3B-UD-Q3_K_XL.gguf'; 'hard-iq3xxs' = 'Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf' }
+    code = [ordered]@{ 'code-q3kxl' = 'Qwen3-Coder-30B-A3B-Instruct-UD-Q3_K_XL.gguf'; 'code-iq3xxs' = 'Qwen3-Coder-30B-A3B-Instruct-UD-IQ3_XXS.gguf' }
 }
-foreach ($a in $arms.Keys) { if (-not (Test-Path $arms[$a])) { throw "missing $($arms[$a])" } }
+$curPath = $Pipo.Models[$hard].Path
+$arms = [ordered]@{ "$Model-current" = $curPath }
+foreach ($a in $candidates[$Model].Keys) {
+    $p = Join-Path $Pipo.ModelsDir $candidates[$Model][$a]
+    if ($p -eq $curPath) { continue }
+    if (Test-Path $p) { $arms[$a] = $p } else { Write-Host "skipping $a (not on disk)" }
+}
+if ($arms.Count -lt 2) { throw "need at least one candidate file next to the current one" }
+$firstArm = @($arms.Keys)[0]
 
 # --- preset INI: normal sections + one copy of the hard section per arm ---
 $normalIni = Get-Content (Join-Path $Pipo.LogsDir 'router.ini')
@@ -55,7 +64,7 @@ function Start-AbRouter {
     $r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = "cmd.exe /c `"$envSet$abCmd > `"$log`" 2>&1`""; CurrentDirectory = $Pipo.Root }
     if ($r.ReturnValue -ne 0) { throw "router start failed ($($r.ReturnValue))" }
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    while ($true) { try { if ((Invoke-RestMethod "$base/models" -TimeoutSec 3).data.id -contains 'hard-q4km') { break } } catch {}; if ($sw.Elapsed.TotalSeconds -gt 300) { throw 'temporary router not up' }; Start-Sleep 2 }
+    while ($true) { try { if ((Invoke-RestMethod "$base/models" -TimeoutSec 3).data.id -contains $firstArm) { break } } catch {}; if ($sw.Elapsed.TotalSeconds -gt 300) { throw 'temporary router not up' }; Start-Sleep 2 }
     Start-Sleep 2
     $rp = (Get-CimInstance Win32_Process -Filter "ParentProcessId=$($r.ProcessId) AND Name='llama-server.exe'").ProcessId
     Set-Content (Join-Path $Pipo.LogsDir 'server.pid') $rp
@@ -137,6 +146,14 @@ try {
     # ---------------- quality ----------------
     if (-not $SkipQuality) {
         $qcsv = Join-Path $Pipo.LogsDir 'quant-quality.csv'
+        $codeQs = @(
+            @{ Q = 'What does this Python print? Answer with just the output.  print(sorted([3, 1, 2])[::-1])'; A = '\[\s*3,\s*2,\s*1\s*\]' }
+            @{ Q = 'What does this Python print? Answer with just the output.  x = [1, 2, 3]; y = x; y.append(4); print(len(x))'; A = '^\D*4\D*$' }
+            @{ Q = "What does this JavaScript expression evaluate to? Answer with just the value.  typeof null"; A = '(?i)object' }
+            @{ Q = "What does this Python print? Answer with just the output.  print('-'.join(str(i * i) for i in range(4)))"; A = '0-1-4-9' }
+            @{ Q = 'In SQL, which keyword removes duplicate rows from a SELECT result? Answer with just the keyword.'; A = '(?i)\bDISTINCT\b' }
+            @{ Q = 'What does this Python print? Answer with just the output.  d = {}; d.setdefault("a", []).append(1); d.setdefault("a", []).append(2); print(d["a"])'; A = '\[\s*1,\s*2\s*\]' }
+        )
         $reason = @(
             @{ Q = 'A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost, in cents? Answer with just the number.'; A = '^\D*5\D*$' }
             @{ Q = 'What is 17 * 23? Answer with just the number.'; A = '\b391\b' }
@@ -157,12 +174,16 @@ try {
             @{ Q = 'Look up the latest llama.cpp release on the web.'; Name = 'web_search'; Check = { param($a) $a.query -match '(?i)llama' } }
             @{ Q = "Post 'build done' to the #dev channel."; Name = 'send_message'; Check = { param($a) $a.channel -match '(?i)dev' -and $a.text -match '(?i)build done' } }
         )
-        $explain = 'In 3 sentences, explain why reading a file in large pieces from an SSD is faster than reading it in many small pieces.'
+        if ($Model -eq 'code') { $reason = $codeQs }
+        $explain = if ($Model -eq 'code') {
+            'Write a Python function merge_intervals(intervals) that merges overlapping [start, end] intervals and returns them sorted. Include a short docstring. Code only.'
+        } else { 'In 3 sentences, explain why reading a file in large pieces from an SSD is faster than reading it in many small pieces.' }
+        $explainMax = if ($Model -eq 'code') { 320 } else { 200 }
         foreach ($arm in $order) {
             $null = Invoke-Req $arm 'Hi' 1
             $md = [Collections.Generic.List[string]]@("# Quality answers: $arm", '', "File: ``$(Split-Path $arms[$arm] -Leaf)``", '')
             $rOk = 0; $tOk = 0
-            $md.Add('## Reasoning'); $md.Add('')
+            $md.Add($(if ($Model -eq 'code') { '## Code questions' } else { '## Reasoning' })); $md.Add('')
             foreach ($t in $reason) {
                 $ans = ((Invoke-Chat $arm $t.Q 48 $null).choices[0].message.content ?? '').Trim()
                 $ok = $ans -match $t.A; if ($ok) { $rOk++ }
@@ -180,8 +201,8 @@ try {
                 if ($ok) { $tOk++ }
                 $md.Add("- $(if ($ok) {'PASS'} else {'FAIL'}): $($t.Q)"); $md.Add("  - call: ``$shown``")
             }
-            $md.Add(''); $md.Add('## Explanation (read and judge)'); $md.Add('')
-            $md.Add(((Invoke-Chat $arm $explain 200 $null).choices[0].message.content ?? '').Trim())
+            $md.Add(''); $md.Add('## Longer answer (read and judge)'); $md.Add(''); $md.Add("> $explain"); $md.Add('')
+            $md.Add(((Invoke-Chat $arm $explain $explainMax $null).choices[0].message.content ?? '').Trim())
             Set-Content (Join-Path $resDir "quality-$arm.md") $md -Encoding utf8NoBOM
             [pscustomobject]@{ Time = (Get-Date -f 'yyyy-MM-dd HH:mm'); Arm = $arm; Reasoning = "$rOk/$($reason.Count)"; ToolCalls = "$tOk/$($toolTasks.Count)" } | Export-Csv $qcsv -Append -NoTypeInformation
             '{0,-12} reasoning {1}/{2}  tool calls {3}/{4}' -f $arm, $rOk, $reason.Count, $tOk, $toolTasks.Count

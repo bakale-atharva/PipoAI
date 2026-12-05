@@ -30,7 +30,7 @@ The CPU is mostly waiting. Each generated token reads about 216 MB of experts fr
 | 4 | [RAM headroom](04-ram-headroom/README.md) | How much faster is generation with more free RAM (apps closed, pagefile quiet)? | runs 1–3 done: a shorter context gives +17% to +60% (more when RAM is tighter); hard model switched to 48k + q4_0 KV |
 | 5 | [Router-aware expert pre-read](05-expert-preread/README.md) | Inside llama.cpp, read the experts the router picked in a few large reads instead of thousands of ~38 KB page faults. | **done: +46% generation, identical output; now the default** |
 | 6 | [Smaller quantizations](06-smaller-quants/README.md) | Do smaller code/hard quants (fewer bytes per token) keep enough quality to be worth it? | **hard: done, UD-IQ3_XXS ~2x faster (gen and prompt), same quality; now the default.** Code: not tested yet |
-| 7 | [LittleBit sub-1-bit models](07-littlebit/README.md) | Can a 0.55-bit LittleBit model (e.g. a 27B in ~2 GB, all in VRAM) run through a patched llama.cpp and beat the fast or hard model? | planned |
+| 7 | [LittleBit sub-1-bit models](07-littlebit/README.md) | Can a 0.55-bit LittleBit model (e.g. a 27B in ~2 GB, all in VRAM) run through a patched llama.cpp and beat the fast or hard model? | reviewed: patch is safe, but no usable checkpoint exists (8B worse than a normal 1.7B; 27B broken); parked |
 
 ### 3. Disk competitors
 - Sample per-process disk reads and writes during a generation run (the same idea as Resource Monitor's Disk tab).

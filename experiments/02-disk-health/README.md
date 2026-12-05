@@ -1,6 +1,6 @@
 # Experiment 2: disk health and raw speed
 
-**Status:** measured on 2026-12-05. The drive looks healthy, and the hard model is generating at the drive's limit for small random reads. Two checks are left for you (below).
+**Status:** measured on 2026-12-05. The drive looks healthy, and the hard model is generating at the drive's limit for small random reads. Under load it runs at 77–80 °C, at its 81 °C limit. The firmware check is still yours (below).
 
 **Question:** is the SSD itself the problem (unhealthy, too full, hot or misconfigured), or is it healthy but being read in a way it's slow at?
 
@@ -15,7 +15,7 @@ Samsung MZALQ512HBLU (OEM PM991a), 512 GB NVMe, firmware 7L2QFXM7, in a Lenovo 8
 | TRIM (`fsutil behavior query DisableDeleteNotify`) | 0: TRIM on (NTFS and ReFS) | yes |
 | Free space | D: 117 of 330 GB (35%); C: 23 of 146 GB (16%); drive overall ~29% free | yes, C: is close to the 15% guideline |
 | Pagefile | `D:\pagefile.sys`, same drive as the models: 3.3 GB in use, 8 GB peak | see experiment 3 |
-| Temperature | needs admin to read from a script | **your check** |
+| Temperature under load | **77–80 °C**, TemperatureMax 81 °C (read in an admin shell during hard-model runs, see [experiment 3](../03-disk-competitors/README.md#drive-temperature-under-load)) | **hot: at its limit** |
 | Firmware | Samsung Magician doesn't support OEM drives; updates come from Lenovo | **your check** |
 
 ## Raw read speed
@@ -33,10 +33,10 @@ Samsung MZALQ512HBLU (OEM PM991a), 512 GB NVMe, firmware 7L2QFXM7, in a Lenovo 8
 **What it means:**
 - Small random reads top out at **~720 MB/s**, however many are queued. During generation the hard model read **627 MB/s in ~38 KB pieces with ~20 queued**, so it's at the drive's small-read limit. CrystalDiskMark would show the same pattern.
 - Reads of 1 MB or more get **1.6–1.8 GB/s, ~2.5x more**. That's the gap [experiment 5](../05-expert-preread/README.md) targets.
-- Large reads come in at about half the PM991a's rated ~3.1 GB/s. Likely causes are heat, the laptop's power settings, or the OEM part simply being slower. The temperature check below helps tell these apart.
+- Large reads come in at about half the PM991a's rated ~3.1 GB/s. The drive runs at 77–80 °C under load, right at its 81 °C limit, so heat is the most likely cause.
 
-## Your two checks
-1. **Temperature under load:** open Task Manager → Performance → Disk 0, which shows the NVMe temperature on Windows 11. Send max a question on the hard model (`/model hard`) and watch it. Above about 70 °C the drive slows itself down.
+## Your checks
+1. ~~Temperature under load~~: done, 77–80 °C. Task Manager doesn't show it for this drive; an admin shell does: `Get-PhysicalDisk | Get-StorageReliabilityCounter | Select-Object Temperature, TemperatureMax`.
 2. **Firmware:** in Lenovo Vantage (or Lenovo's support site for the 82K1), check for an SSD firmware update. The current version is 7L2QFXM7.
 
 ## Files

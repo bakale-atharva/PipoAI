@@ -1,6 +1,6 @@
 # Experiment 3: disk competitors
 
-**Status:** first run done on 2026-12-05. No other app reads much from the SSD itself; the competitor is memory pressure (the pagefile), plus the Search indexer as a suspect. One A/B test is waiting on you (below).
+**Status:** done on 2026-12-05. No other app reads much from the SSD itself; the competitor is memory pressure (the pagefile, followed up in experiment 4). Pausing Windows Search gave no gain. Under load the drive runs at 77–80 °C, at its 81 °C limit.
 
 **Question:** while the hard model is generating, what else reads or writes the SSD and takes a share of its ~720 MB/s small-read limit?
 
@@ -48,14 +48,28 @@ Background: Windows Search running; Defender service stopped (McAfee's firewall 
 - **SearchIndexer is still a suspect.** Its reads are cheap on the SSD but it keeps file data in RAM, which pushes experts out. Only an A/B test will tell.
 - Even with only the fast model loaded (on the GPU), free RAM was 391 MB and the pagefile held 3.2 GB. The laptop is short of RAM all the time, not just during hard-model runs. That leads straight into [experiment 4](../04-ram-headroom/README.md).
 
-## Next: the A/B test that needs you
-Pausing Windows Search needs admin rights, so it's yours to do:
-1. Open an **admin** PowerShell and run `Stop-Service WSearch`. It restarts at the next boot, or run `Start-Service WSearch` afterwards.
-2. Tell me, and I'll run the hard model 3 times with it paused and 3 times with it running, then compare.
+## Results: Windows Search A/B (2026-12-05)
+`search-ab.ps1`, hard model on the new 48k + q4_0 setting, your apps closed. Each run reloads the model cold, then does a 2.7k-token prompt pass and 96 generated tokens. Search was paused with `Stop-Service WSearch` in an admin shell between the two sets.
 
-A lasting alternative: Indexing Options → Modify → untick `D:\PipoAI`, so the models and caches are never indexed.
+| Condition | Run 1 | Run 2 | Run 3 | Mean gen tok/s | SSD MB per token | Lowest free RAM |
+|---|---|---|---|---|---|---|
+| Search on | 3.27 | 3.35 | 3.25 | **3.29** | 157–176 | 67–87 MB |
+| Search off | 3.24 | 3.03 | 3.10 | **3.12** | 163–186 | 183–218 MB |
+
+**Verdict: no gain from pausing Windows Search.**
+- Search off was no faster; it was slightly slower, close to the noise.
+- The indexer was idle in both sets (0 MB/s), unlike run 1, where it read 54 MB/s. When idle, it costs nothing measurable.
+- Stopping it freed ~100–130 MB of RAM, yet speed didn't improve. That much RAM is too little to matter next to the gains in [experiment 4](../04-ram-headroom/README.md).
+- Search can stay on. If it's ever seen indexing heavily during a hard-model run, the lasting fix is Indexing Options → Modify → untick `D:\PipoAI`.
+
+## Drive temperature under load
+Read in an admin shell during the Search-on runs: **77–80 °C, against a TemperatureMax of 81 °C** (14 readings).
+- The drive works right at its thermal limit while streaming experts, so it's very likely slowing itself down.
+- That probably explains why large reads come in at about half the rated speed ([experiment 2](../02-disk-health/README.md)), and why speeds drift between runs.
+- You decided not to pursue cooling as an experiment.
 
 ## Files
 | File | Purpose |
 |---|---|
+| `search-ab.ps1` | Hard-model runs (cold reload each time) for one condition, labelled with `-Label`; rows go to `Pipopiler/logs/search-ab.csv`. |
 | `disk-competitors.ps1` | Generates 96 tokens on a model while sampling every process's file I/O, drive reads and writes, page-ins, pagefile writes and llama-server's memory. |

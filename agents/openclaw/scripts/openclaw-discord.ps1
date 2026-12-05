@@ -6,14 +6,9 @@
 # Usage: pwsh -File openclaw-discord.ps1 [-DryRun]     Re-run after editing .env.local.
 param([switch]$DryRun)
 $ErrorActionPreference = 'Stop'
-$envFile = Join-Path (Split-Path (Split-Path $PSScriptRoot)) '.env.local'
-if (-not (Test-Path $envFile)) { throw "missing $envFile" }
-
-$vars = @{}
-foreach ($line in Get-Content $envFile) {
-    if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') { $vars[$Matches[1]] = $Matches[2].Trim('"', "'") }
-}
-foreach ($k in 'MAX_DISCORD_TOKEN', 'ATHARVA_DISCORD_ID', 'WORKSPACE_SERVER_ID') { if (-not $vars[$k]) { throw "$k is not set in $envFile" } }
+# agents\openclaw\scripts -> PipoAI root
+. (Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot))) 'scripts\env.ps1')
+$vars = Read-PipoEnv -Require MAX_DISCORD_TOKEN, ATHARVA_DISCORD_ID, WORKSPACE_SERVER_ID
 foreach ($k in 'ATHARVA_DISCORD_ID', 'WORKSPACE_SERVER_ID') { if ($vars[$k] -notmatch '^\d{15,22}$') { throw "$k should be a numeric Discord ID" } }
 
 # Token -> secret store (write-only there). Only the token line is piped in.

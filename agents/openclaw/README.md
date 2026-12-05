@@ -1,0 +1,82 @@
+# OpenClaw agent "max"
+
+[OpenClaw](https://docs.openclaw.ai) 2026.12.1 runs the agent `max`, reachable on Telegram (`@MaxMakesMoneyBot`) and Discord (`@Max`). All its models are local, served by [Pipopiler](../../Pipopiler/README.md). OpenClaw's own state lives in `~\.openclaw` and is **never committed** (it holds the gateway token and channel secrets). This folder holds only the patches and scripts that configure it.
+
+## Layout
+
+```
+agents/openclaw/
+  config/
+    llamacpp.patch.json5     # Pipopiler provider, model tiers, sampling, memory search, web search (MCP)
+    trim.patch.json5         # smaller fixed prompt: tool profile, denied tools, skill list
+    revert.patch.json5       # back to LM Studio qwen3.5-4b (pre-Pipopiler)
+    ddg-lite-fallback.mjs    # patches the DuckDuckGo plugin to retry lite.duckduckgo.com (unused now)
+  scripts/
+    openclaw-apply.ps1       # applies config/*.patch.json5   [-NoTrim] [-DryRun]
+    openclaw-revert.ps1      # applies revert.patch.json5
+    openclaw-discord.ps1     # Discord channel from ../../.env.local   [-DryRun]
+  tools/
+    dump-server.js           # throwaway provider that captures one real request body
+    prompt-tokens.js         # token cost per prompt section / tool schema via llama-server /tokenize
+```
+
+Changes hot-reload. Restart the gateway (`openclaw gateway restart`) for channel or plugin changes.
+
+## Models (phase 7)
+
+| Telegram/Discord command | Model | Typical reply |
+|---|---|---|
+| `/model fast` (default) | Qwen3.5-4B, on GPU | seconds (16 s cold "pong", 6 s tool call) |
+| `/model code` | Qwen3-Coder-30B-A3B, SSD-streamed | ~2 min |
+| `/model hard` | Qwen3.6-35B-A3B, SSD-streamed, thinking | ~5 min (`/think low` ≈ 520 s on a short question) |
+
+- **Sampling** follows each vendor's recommendation; llama.cpp's defaults are generic.
+- **Switching models** costs one model load: ~8 s for fast, ~26–60 s for the big ones.
+- **`modelPolicy.allow: ["llamacpp/*"]`** keeps the chat model picker to local tiers only.
+- **Lean mode** (`experimental.localModelLean`) runs deferred tools through `dispatch_action`, so that tool must **not** be denied.
+
+## Grounding
+
+- **Memory search:** `nomic-embed-text-v1.5` on Pipopiler's CPU embeddings server (`:8081`). After changing the embedding model, rebuild the index with the gateway stopped: `openclaw gateway stop --force`, then `openclaw memory status --index --agent max`, then `openclaw gateway start`.
+- **Web search:** [Parallel's free MCP](https://github.com/parallel-web/search-mcp) (`search.parallel.ai`, no key; queries go to parallel.ai). `send_feedback` is hidden. DuckDuckGo is off, because it answers every request from Node with a bot challenge.
+- **Docs and versions:** [Context7 MCP](https://mcp.context7.com/mcp) (no key), the fallback when web search fails.
+- **Workspace rule** (in `~\.openclaw\workspace\AGENTS.md`): on `fast`, suggest `/model hard|code` for hard tasks. For versions and releases, use web search first, then Context7, and never invent versions or dates.
+
+## Channels
+
+| Channel | Access |
+|---|---|
+| Telegram | DMs by pairing approval; groups by allowlist, @mention required |
+| Discord | DMs only from `ATHARVA_DISCORD_ID`; only the `WORKSPACE_SERVER_ID` server, @mention required |
+
+Discord is configured by `scripts/openclaw-discord.ps1` from `D:\PipoAI\.env.local`.
+- The bot token goes into OpenClaw's secret store (`source: "store"`) and never into config.
+- The IDs are written into OpenClaw's local config, not into this repo.
+- The bot needs **Message Content Intent** enabled in the Discord Developer Portal.
+
+## The fixed prompt
+
+Every turn starts with the same system prompt and tool schemas. On SSD-streamed models each ~4k tokens of it costs ~1–2 min on a cold read, so `trim.patch.json5` shrinks it: `tools.profile` `coding` instead of `full`, unused and slow tools denied, the skills catalog cut to 5, and Skill Workshop off (its background reviews start extra model runs).
+
+To measure it:
+1. Run `tools/dump-server.js` as a throwaway provider and capture one real request.
+2. Run `tools/prompt-tokens.js <capture>`.
+
+| | System prompt | Tool schemas | Rendered prompt |
+|---|---|---|---|
+| Before trim (lean mode, `full` profile) | 7,385 | 4,916 (16 tools; `github_publish` alone 1,459) | ~14,300 |
+| After trim (phase 4) | 5,586 | 2,258 (9 tools) | **8,870** |
+
+## End-to-end turns (phase 4, hard tier)
+
+| Model | Cold start after a server restart | Follow-up turn | Generation |
+|---|---|---|---|
+| **Q4_K_M (19.1 GB)** ✅ | 239 s (8,871 tok at 41 tok/s) | 121 s (284 new tok + 89 reply tok) | **1.9–2.2 tok/s** |
+| UD-IQ4_XS (16.5 GB) | **158 s** (8,870 tok at 66 tok/s) | 177 s (284 new tok + 147 reply tok) | 1.4–1.6 tok/s |
+
+- **New sessions reuse the cached prefix.** While the server stays up, a new session only processes ~400 tokens.
+- **Even a small prompt costs a pass over the experts.** A few hundred new tokens still take ~60–70 s on the SSD-streamed tiers.
+
+## Revert
+
+Run `scripts/openclaw-revert.ps1`, then `lms load qwen3.5-4b`. This switches OpenClaw back to LM Studio's `qwen3.5-4b` and undoes the prompt trim.

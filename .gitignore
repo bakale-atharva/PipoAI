@@ -11,6 +11,8 @@ Pipopiler/logs/
 *.local.ps1
 .env
 .env.*
+# .env.example lists variable names only, no values
+!.env.example
 
 # OS / editor noise
 Thumbs.db

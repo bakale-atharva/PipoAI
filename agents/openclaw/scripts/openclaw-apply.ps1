@@ -2,7 +2,7 @@
 # Usage: pwsh -File openclaw-apply.ps1 [-NoTrim] [-DryRun]
 param([switch]$NoTrim, [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
-$dir = Join-Path (Split-Path $PSScriptRoot) 'openclaw'
+$dir = Join-Path (Split-Path $PSScriptRoot) 'config'   # agents\openclaw\config
 $extra = @(); if ($DryRun) { $extra += '--dry-run' }
 
 # DuckDuckGo web_search provider ships as an official plugin (key-free).

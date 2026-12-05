@@ -1,7 +1,7 @@
 // Shrink the fixed prompt OpenClaw sends to the local model.
 // Prompt reading costs one full pass over the SSD-streamed experts per 4096-token
 // batch, so every ~4k tokens cut saves ~1-2 minutes on a cold prompt.
-// Measured with a captured request + llama-server /tokenize (see Pipopiler/README.md).
+// Measured with a captured request + llama-server /tokenize (see agents/openclaw/README.md).
 {
   tools: {
     // "full" also pulls in optional plugin tools; "coding" keeps files, exec,

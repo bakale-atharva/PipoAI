@@ -1,7 +1,7 @@
 // Patch the installed @openclaw/duckduckgo-plugin: when html.duckduckgo.com answers with a
 // bot-detection challenge (it does for this machine), retry the same query on
 // lite.duckduckgo.com, which still serves plain results. Idempotent; re-run after the plugin
-// is reinstalled or updated (openclaw-apply.ps1 does this).
+// is reinstalled or updated (agents/openclaw/scripts/openclaw-apply.ps1 does this).
 // Usage: node ddg-lite-fallback.mjs [pluginDir]   (default ~/.openclaw/extensions/duckduckgo)
 import fs from "node:fs";
 import os from "node:os";

@@ -1,6 +1,6 @@
 // Point OpenClaw at Pipopiler's llama-server router (phase 7: three model tiers).
-// Applied by openclaw-apply.ps1 (models list is replaced, not merged).
-// Model ids must match the router sections generated from config.ps1.
+// Applied by agents/openclaw/scripts/openclaw-apply.ps1 (models list is replaced, not merged).
+// Model ids must match the router sections generated from Pipopiler/scripts/config.ps1.
 //   /model fast  -> Qwen3.5-4B, fully on GPU, ~49 tok/s   (default)
 //   /model code  -> Qwen3-Coder-30B-A3B, SSD-streamed, ~1.3 tok/s, 32k context
 //   /model hard  -> Qwen3.6-35B-A3B, SSD-streamed, ~1.8-3.4 tok/s, thinking

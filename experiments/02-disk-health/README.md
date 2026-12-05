@@ -1,6 +1,6 @@
 # Experiment 2: disk health and raw speed
 
-**Status:** measured on 2026-12-05. The drive looks healthy, and the hard model is generating at the drive's limit for small random reads. Under load it runs at 77–80 °C, at its 81 °C limit. The firmware check is still yours (below).
+**Status:** measured on 2026-12-05. The drive looks healthy, and the hard model is generating at the drive's limit for small random reads. Under load it runs at 77–80 °C, at its 81 °C limit. Firmware is up to date. **Done.**
 
 **Question:** is the SSD itself the problem (unhealthy, too full, hot or misconfigured), or is it healthy but being read in a way it's slow at?
 
@@ -16,7 +16,7 @@ Samsung MZALQ512HBLU (OEM PM991a), 512 GB NVMe, firmware 7L2QFXM7, in a Lenovo 8
 | Free space | D: 117 of 330 GB (35%); C: 23 of 146 GB (16%); drive overall ~29% free | yes, C: is close to the 15% guideline |
 | Pagefile | `D:\pagefile.sys`, same drive as the models: 3.3 GB in use, 8 GB peak | see experiment 3 |
 | Temperature under load | **77–80 °C**, TemperatureMax 81 °C (read in an admin shell during hard-model runs, see [experiment 3](../03-disk-competitors/README.md#drive-temperature-under-load)) | **hot: at its limit** |
-| Firmware | Samsung Magician doesn't support OEM drives; updates come from Lenovo | **your check** |
+| Firmware | 7L2QFXM7, up to date (checked by you on 2026-12-05) | yes |
 
 ## Raw read speed
 `read-probe.ps1` reads the 19 GB hard-model file directly, bypassing the Windows file cache, for 5 s per test:
@@ -37,7 +37,7 @@ Samsung MZALQ512HBLU (OEM PM991a), 512 GB NVMe, firmware 7L2QFXM7, in a Lenovo 8
 
 ## Your checks
 1. ~~Temperature under load~~: done, 77–80 °C. Task Manager doesn't show it for this drive; an admin shell does: `Get-PhysicalDisk | Get-StorageReliabilityCounter | Select-Object Temperature, TemperatureMax`.
-2. **Firmware:** in Lenovo Vantage (or Lenovo's support site for the 82K1), check for an SSD firmware update. The current version is 7L2QFXM7.
+2. ~~Firmware~~: done, 7L2QFXM7 is up to date. Updates for this OEM drive come from Lenovo, not Samsung Magician.
 
 ## Files
 | File | Purpose |

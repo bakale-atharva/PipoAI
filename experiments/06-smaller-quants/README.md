@@ -1,6 +1,8 @@
 # Experiment 6: smaller quantizations
 
-**Status:** hard model done on 2026-12-05. **`UD-IQ3_XXS` is now the hard model: about 2x faster generation and 2x faster prompt reading than Q4_K_M, with no loss on the quality tasks.** The code model hasn't been tested yet.
+**Status:** done on 2026-12-05. **`UD-IQ3_XXS` is now used for both models, with no loss on the quality tasks:**
+- **Hard:** about 2x faster generation and 2x faster prompt reading than Q4_K_M.
+- **Code:** about 85% faster generation and 27% faster prompt reading than UD-Q4_K_XL.
 
 **Question:** do smaller quantizations of the code and hard models keep enough quality to be worth the speed?
 
@@ -67,8 +69,24 @@ Answers are in [`results/`](results/). All three gave correct, valid answers. `I
 - **Revert needs a download:** the Q4_K_M and Q3_K_XL files were deleted on 2026-12-05, freeing about 35 GB. Reverting means downloading Q4_K_M again (19.1 GB) with `download-model.ps1`.
 - **Checked:** `openclaw agent --model llamacpp/qwen3.6-35b-a3b` replied "pong". It took 405 s on its first cold load, including reading OpenClaw's prompt.
 
+## Results: code model (2026-12-05)
+`quant-ab.ps1 -Model code`: the same method with the code model's normal settings (32k context, q4_0 KV, n-cpu-moe 99, pre-read on). For quality, the reasoning questions are replaced with 6 code-reading questions that have known answers (Python, JavaScript, SQL), and the longer answer is a `merge_intervals` function.
+
+| Arm | Size (GB) | Generation tok/s (r1 / r2 / r3) | Mean | Prompt tok/s | SSD MB per token | Code questions | Tool calls |
+|---|---|---|---|---|---|---|---|
+| `UD-Q4_K_XL` (old) | 16.45 | 0.98 / 0.98 / 0.97 | 0.98 | 97.2 | 868 | 6/6 | 4/4 |
+| `UD-Q3_K_XL` | 12.86 | 1.80 / 1.65 / 1.56 | 1.67 | 117.8 | 485 | 6/6 | 4/4 |
+| **`UD-IQ3_XXS`** | **11.97** | **1.78 / 1.82 / 1.84** | **1.81** | **123.9** | **421** | 6/6 | 4/4 |
+
+**Verdict: `UD-IQ3_XXS`.**
+- **Fastest and steadiest:** it was the fastest arm, with the smallest spread between rounds. That's +85% generation and +27% prompt speed over the old file.
+- **Correct code:** its `merge_intervals` function is correct (it sorts, then merges in place).
+- **Adopted** in `config.ps1`. The old UD-Q4_K_XL and the UD-Q3_K_XL files were deleted.
+- **Revert:** download the old file again with the Repo/File/Sha256 kept in the comment in `config.ps1`.
+- **Checked:** `openclaw agent --model llamacpp/qwen3-coder-30b-a3b` replied "pong" (339 s on its first cold load, including reading OpenClaw's prompt).
+
 ## Files
 | File | Purpose |
 |---|---|
-| `quant-ab.ps1` | speed A/B plus quality tasks for the hard-model candidates; rows go to `Pipopiler/logs/quant-ab.csv` and `quant-quality.csv` |
+| `quant-ab.ps1` | speed A/B plus quality tasks (`-Model hard\|code`); rows go to `Pipopiler/logs/quant-ab.csv` and `quant-quality.csv` |
 | `results/quality-<arm>.md` | each arm's answers to the quality tasks |

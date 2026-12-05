@@ -61,8 +61,12 @@ $Pipo.Models = [ordered]@{
         Extra = [ordered]@{ 'checkpoint-min-step' = 512; 'ctx-checkpoints' = 24 }
     }
     'qwen3-coder-30b-a3b' = [ordered]@{
-        Tier = 'code'; Repo = 'unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF'; File = 'Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf'
-        Sha256 = '2841aa314d916434860cfb8990347528dcdfe5c350dbcb9d1461dbee88ff2533'
+        # Experiment 6 (experiments/06-smaller-quants): UD-IQ3_XXS (12.0 GB) generated ~85% faster than
+        # UD-Q4_K_XL (16.5 GB; 1.81 vs 0.98 tok/s) and read prompts ~27% faster, same 6/6 code questions
+        # and 4/4 tool calls. Old file (deleted 2026-12-05; re-download to revert): same Repo,
+        # File 'Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf', Sha256 '2841aa314d916434860cfb8990347528dcdfe5c350dbcb9d1461dbee88ff2533'.
+        Tier = 'code'; Repo = 'unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF'; File = 'Qwen3-Coder-30B-A3B-Instruct-UD-IQ3_XXS.gguf'
+        Sha256 = 'd6b85d2b6633c55be3751848acc74fab40d28d93b27dabacd96ceabe10962057'
         # Standard attention: the KV cache grows with context. 64k/q8 (~3 GB) spilled out of VRAM
         # into shared RAM: 16 tok/s prompt, 0.48 gen. 32k/q4 fits (3.1 GB peak): 87 / 1.3 tok/s.
         Ctx = 32768; NCpuMoe = 99; KvType = 'q4_0'; Batch = 4096; UBatch = 4096

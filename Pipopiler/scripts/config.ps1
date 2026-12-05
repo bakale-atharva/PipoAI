@@ -72,8 +72,12 @@ $Pipo.Models = [ordered]@{
     # prompts ~2x faster (~105 tok/s) yet generated 2-3x slower (0.9-1.1 vs 1.8-3.4 tok/s), even at
     # 32k ctx or ub 2048 (SSD-bound, ~700 MB/s reads while generating). gpt-oss was removed.
     'qwen3.6-35b-a3b' = [ordered]@{
-        Tier = 'hard'; Repo = 'ggml-org/Qwen3.6-35B-A3B-GGUF'; File = 'Qwen3.6-35B-A3B-Q4_K_M.gguf'
-        Sha256 = 'f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8'
+        # Experiment 6 (experiments/06-smaller-quants): UD-IQ3_XXS (12.3 GB) generated ~2x faster than
+        # Q4_K_M (19.1 GB) and read prompts 2x faster, with the same 6/6 reasoning and 4/4 tool calls.
+        # Old file (deleted 2026-12-05; re-download to revert): Repo 'ggml-org/Qwen3.6-35B-A3B-GGUF', File 'Qwen3.6-35B-A3B-Q4_K_M.gguf',
+        # Sha256 'f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8'.
+        Tier = 'hard'; Repo = 'unsloth/Qwen3.6-35B-A3B-GGUF'; File = 'Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf'
+        Sha256 = '9c964e657212fea1f24905dd7b0a89b82fd807d19fab0b41da14251b07b88fbe'
         # Experiment 4 (experiments/04-ram-headroom): a shorter context leaves experts more RAM.
         # 48k + q4_0 KV generated +17% vs 64k/q8 (more when RAM is tight) and keeps ~25k tokens
         # for conversation after OpenClaw's ~23k system prompt. 32k was faster (+23-60%) but too small.

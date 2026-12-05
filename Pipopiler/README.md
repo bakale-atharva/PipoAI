@@ -45,7 +45,7 @@ To start or stop the whole stack (engine + OpenClaw gateway), use `../scripts/st
 |---|---|---|---|---|---|---|
 | **fast** (default) | Qwen3.5-4B Q4_K_M | fully on GPU | 64k, KV q4_0 | ~1,750 | ~49 | ~8 s |
 | **code** | Qwen3-Coder-30B-A3B UD-Q4_K_XL (17.7 GB) | experts from SSD | 32k, KV q4_0 | 87–89 | ~1.3 | ~26 s |
-| **hard** | Qwen3.6-35B-A3B Q4_K_M (19.1 GB) | experts from SSD, pre-read on ([experiment 5](../experiments/05-expert-preread/README.md)) | 48k, KV q4_0 ([experiment 4](../experiments/04-ram-headroom/README.md)) | 42–71 | 1.8–3.4 | ~30–60 s |
+| **hard** | Qwen3.6-35B-A3B UD-IQ3_XXS (12.3 GB, [experiment 6](../experiments/06-smaller-quants/README.md)) | experts from SSD, pre-read on ([experiment 5](../experiments/05-expert-preread/README.md)) | 48k, KV q4_0 ([experiment 4](../experiments/04-ram-headroom/README.md)) | ~120 | 2.9–4.1 | ~30–60 s |
 
 Measured 2026-12-04 with LM Studio closed, a 2k-token prompt and 64 generated tokens. All three pass the tool-call test (`tool-test.ps1`).
 

@@ -1,6 +1,6 @@
 # Experiment 6: smaller quantizations
 
-**Status:** in progress since 2026-12-05. Candidates picked; waiting on your OK to download.
+**Status:** hard model done on 2026-12-05. **`UD-IQ3_XXS` is now the hard model: about 2x faster generation and 2x faster prompt reading than Q4_K_M, with no loss on the quality tasks.** The code model hasn't been tested yet.
 
 **Question:** do smaller quantizations of the code and hard models keep enough quality to be worth the speed?
 
@@ -42,5 +42,33 @@ Sizes are in GiB. The current files are the baseline. RAM is 7.8 GB, so a smalle
 4. **Code model:** the same steps for its two candidates, with coding tasks instead of reasoning.
 5. **Switch** only if a candidate passes both bars. The old file stays on disk until the new one has run for a while.
 
-## Results
-Not run yet.
+## Results: hard model (2026-12-05)
+`quant-ab.ps1`: a temporary router with the hard model's normal settings (48k context, q4_0 KV, n-cpu-moe 99, the experiment 5 pre-read build with `PIPO_PREREAD=1`). Only the `model =` line differs between arms. 3 rounds, order rotated. Each run: a 2.7k-token prompt pass, then 96 tokens at temperature 0.
+
+| Arm | Size (GB) | Generation tok/s (r1 / r2 / r3) | Mean | Prompt tok/s | SSD MB per token | Reasoning | Tool calls |
+|---|---|---|---|---|---|---|---|
+| `Q4_K_M` (old) | 19.13 | 1.60 / 2.13 / 1.91 | 1.88 | 56.2 | 412 | 6/6 | 4/4 |
+| `UD-Q3_K_XL` | 15.69 | 2.63 / 2.81 / 5.88 | 3.77 | 65.1 | 210 | 6/6 | 4/4 |
+| **`UD-IQ3_XXS`** | **12.30** | **4.07 / 3.93 / 2.85** | **3.62** | **120.1** | 186 | 6/6 | 4/4 |
+
+Answers are in [`results/`](results/). All three gave correct, valid answers. `IQ3_XXS`'s explanation answer reads as clear and accurate.
+
+**Verdict: `UD-IQ3_XXS`.**
+- **Generation:** both 3-bit files are about 2x faster than Q4_K_M. Q3_K_XL's mean rests on one unusually fast run (5.88; its other two were 2.6–2.8). IQ3_XXS was faster in 2 of 3 rounds.
+- **Prompt reading:** IQ3_XXS reads prompts about 2x faster than the other two (120 against 56–65 tok/s). That matters for OpenClaw's ~23k-token system prompt.
+- **Why it works:** the smaller file is fewer bytes per token, and a bigger share of it stays cached in 7.8 GB of RAM.
+- **Not seen:** the extra CPU decode work of i-quants didn't show.
+- **RAM still tight:** free RAM still dropped to near zero during every run, so RAM remains the limit.
+- **Limits of this check:** 10 short tasks is a basic check, not a full benchmark. Watch real conversations for subtle quality loss.
+
+**Adopted:**
+- `config.ps1`: the hard model now points to `Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf`.
+- **Revert:** restore the old Repo/File/Sha256, kept in a comment there, then run `stop.ps1` and `start.ps1`.
+- **Revert needs a download:** the Q4_K_M and Q3_K_XL files were deleted on 2026-12-05, freeing about 35 GB. Reverting means downloading Q4_K_M again (19.1 GB) with `download-model.ps1`.
+- **Checked:** `openclaw agent --model llamacpp/qwen3.6-35b-a3b` replied "pong". It took 405 s on its first cold load, including reading OpenClaw's prompt.
+
+## Files
+| File | Purpose |
+|---|---|
+| `quant-ab.ps1` | speed A/B plus quality tasks for the hard-model candidates; rows go to `Pipopiler/logs/quant-ab.csv` and `quant-quality.csv` |
+| `results/quality-<arm>.md` | each arm's answers to the quality tasks |

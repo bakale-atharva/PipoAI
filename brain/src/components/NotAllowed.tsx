@@ -1,8 +1,14 @@
 import { SignOutButton } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
 import type { OwnerCheck } from "@/lib/owner";
 import { Frame } from "./PageHeader";
 
-export function NotAllowed({ reason }: { reason: Exclude<OwnerCheck, { ok: true }>["reason"] }) {
+export async function NotAllowed({ reason }: { reason: Exclude<OwnerCheck, { ok: true }>["reason"] }) {
+  // Not signed in: there's nothing to sign out of, so go to sign-in and come back here after.
+  if (reason === "signed-out") {
+    const { redirectToSignIn } = await auth();
+    return redirectToSignIn();
+  }
   return (
     <div className="p-6">
       <Frame title="Not allowed" tone="error">

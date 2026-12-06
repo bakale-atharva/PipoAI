@@ -141,6 +141,8 @@ LAPTOP (never exposes a port)                                VERCEL (Next.js app
   - recall quality after the hard-model rebuild at 03:00.
 
 ## Phase C: Live model brain map (laptop agent)
+> **2026-12-06:** Phase C2 (trace ring and live helper activity) and the new 3D Jarvis-style `/brain/model` are planned in [`BRAINVIEW.md`](BRAINVIEW.md). That plan replaces the C2 notes below wherever they differ.
+
 1. **`apps/brain/agent/pipo_probe.py`**, built from `gguf_layout.py`, `winmem.py` and the child-pid lookup:
    - Extends the GGUF reader to parse tensor dimensions and type, to get `n_expert` and the bytes per expert (`nb02`), so each expert gets its own byte range. The layout is cached per model.
    - **Big models:** once a second, samples 2 pages per expert per gate/up/down tensor with one `QueryWorkingSetEx` call. That gives a grid of layers × experts showing the fraction in RAM.
@@ -192,6 +194,8 @@ LAPTOP (never exposes a port)                                VERCEL (Next.js app
 - **Finding:** during generation the hard model keeps only ~1 GB of its 10.6 GB of experts in its working set and streams ~550–700 MB/s from the SSD, with only ~300–800 MB of standby cache. That's the 8 GB RAM limit at work, and the map will make it visible.
 
 ## Phase D: Next.js app on Vercel (`apps/brain/web`)
+> **2026-12-06:** the model page fix (it missed short replies) and the new 3D `/brain/memory` with live recall are planned in [`MEMORYVIEW.md`](MEMORYVIEW.md), which also covers `upload.py`. That plan replaces the memory-page notes below wherever they differ.
+
 - **Stack:** current Next.js (App Router, TypeScript; check the version with Context7 first), Clerk login restricted to your account only (you already use Clerk), Pusher (private channel, authorized by an API route that checks Clerk), and Vercel Blob (private) for `graph.json`. Read the dataviz skill before building any chart.
 - **Pages:**
   - `/brain/model`: a canvas grid of layers × experts.

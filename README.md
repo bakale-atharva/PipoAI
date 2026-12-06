@@ -14,7 +14,7 @@ PipoAI/
   agents/            # one folder per agent framework
     openclaw/        # agent "max" (Telegram + Discord)
     hermes/          # learning engine: turns max's use into skills for max
-    mausbot/         # planned
+    mausbot/         # dropped: will not be built (see its README)
   experiments/       # numbered research steps, done in order (see experiments/README.md)
     01-prefetcher/       # outside SSD prefetcher: done, no speed-up
     02-disk-health/      # drive health and raw read speed: measured
@@ -37,7 +37,7 @@ PipoAI/
 | [Pipopiler](Pipopiler/README.md) | Streams mixture-of-experts weights from the SSD, so ~30B models run on 8 GB RAM and 4 GB VRAM. Serves fast / code / hard tiers on `127.0.0.1:8080/v1` and embeddings on `:8081`. | running |
 | [agents/openclaw](agents/openclaw/README.md) | OpenClaw agent `max`: local models only, memory search, web search (Parallel MCP), docs (Context7 MCP). | running |
 | [agents/hermes](agents/hermes/README.md) | Hermes Agent, the learning engine. Studies max's conversations nightly on the hard tier, writes skills, and publishes the ones you approve (Discord bot "Nous" or CLI) to max. | running |
-| [agents/mausbot](agents/mausbot/README.md) | Always-on agent. | planned |
+| [agents/mausbot](agents/mausbot/README.md) | Always-on agent. Dropped 2026-12-06: max does this work on a schedule. | dropped |
 | [experiments](experiments/README.md) | Six numbered experiments on the SSD bottleneck, worked through in order: 1 prefetcher (no gain), 2 disk health, 3 disk competitors, 4 RAM headroom, 5 expert pre-read, 6 smaller quants. | 1–5 done (4: 48k context; 5: +46% generation, now default); 6 next |
 | [apps/brain](apps/brain/README.md) | max's memory as a graph (Graphify on local models): rebuilt at 03:00 on the hard model, updated every 4 h on the fast model. Next: max's `brain` tool and the viewer. | memory graph running |
 | [apps/monitor](apps/monitor/README.md) | Monitoring `.exe` and web app. | planned |

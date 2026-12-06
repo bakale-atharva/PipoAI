@@ -31,7 +31,7 @@ The plan and done notes are in
 | `mcp_bench.py` | Times any MCP server over stdio: start-up, prompt cost per tool, 10 lookups. |
 | `gguf_map.py` | GGUF layout for the model map: each tensor's offset, size, shape and type, and the byte range of every MoE expert. Cached per model in `~\.pipoai-brain\probe\`. `python gguf_map.py <model.gguf>` prints a summary. |
 | `pipo_probe.py` | Live model map agent. Once a second, and only while someone watches, it builds a frame: a layers × experts grid of what's in RAM for the MoE models (one `QueryWorkingSetEx` call over ~61k sampled pages), or GPU dedicated/shared memory with a "demoted" flag for the fast model, plus RAM, standby cache, VRAM, SSD reads, slots and live tok/s. It publishes to the private Pusher channel `private-pipo-model` only while it has subscribers, which it checks every 10 s. Pages in the standby list count as not resident, and the frame says so. `--print 30` shows a text map locally; `--json` prints one frame. ~0.3% CPU, ~40 MB. |
-| `pipo-probe.ps1` | Starts the probe hidden, with the `PUSHER_*` keys from `.env.local` (via `Read-PipoEnv`); skips if they're missing. `-Stop` stops it. Called by `scripts/start-all.ps1` and `stop-all.ps1`. |
+| `pipo-probe.ps1` | Starts the probe hidden, with the `PUSHER_*` keys from `.env.local` (via `Read-PipoEnv`), plus `BRAIN_URL` and `BRAIN_INGEST_SECRET` when set (for the Settings buttons); skips if the Pusher keys are missing. `-Stop` stops it. Called by `scripts/start-all.ps1` and `stop-all.ps1`. |
 | `install-brain-task.ps1` | Registers "PipoAI brain-update": incremental update on the fast model at 07:00, 11:00, 15:00, 19:00 and 23:00. `-Remove` unregisters it. |
 
 The 03:00 full rebuild on the hard model runs at the end of Hermes's nightly learning task
@@ -50,6 +50,21 @@ pwsh -File D:\PipoAI\apps\brain\agent\brain-build.ps1 -Full      # re-extract ev
   - Hermes has the same tool (`mcp__brain__recall`).
 - Reports and proxy logs: `~\.pipoai-brain\reports\`.
 - **See the model map now** (no Pusher needed): `& "$env:APPDATA\uv\tools\graphifyy\Scripts\python.exe" D:\PipoAI\apps\brain\agent\pipo_probe.py --print 30`. On the hard or code model each character is one layer: blank means none of its experts are in RAM, `+` some, `#` most. Probe log: `~\.pipoai-brain\probe\probe.log`.
+
+## Settings page (start, stop, restart)
+`/brain/settings` shows whether the OpenClaw gateway, the Hermes gateway and Pipopiler are running,
+with Start, Stop and Restart for each and Start all / Stop all for the whole stack.
+- **How a press reaches the laptop:** the page POSTs to `/api/control` (owner only), which stores one
+  command. While the page is open (channel `private-pipo-control` occupied), the probe asks
+  `GET /api/control` every 2 s, signed with `BRAIN_INGEST_SECRET` over `control.{ts}.`, runs the
+  command and publishes the result and status back. The laptop still opens no port.
+- **Only these commands can run** (`control_table()` in `pipo_probe.py`): `openclaw gateway start` /
+  `stop --force`; `hermes.exe gateway start` / `stop`; `scripts/start-pipopiler.ps1` /
+  `stop-pipopiler.ps1`; `scripts/start-all.ps1` / `stop-all.ps1 -KeepProbe`. Restart is stop, then start.
+  Commands older than 60 s are refused, one runs at a time, and each times out after 150 s.
+- The probe itself is never stopped from the page (`-KeepProbe`), so the page can always start things again.
+- Needs `BRAIN_URL` and `BRAIN_INGEST_SECRET` in `.env.local`; without them the page shows status only.
+  The last command's full output is in `~\.pipoai-brain\probe\control-last.log`.
 
 ## Rules
 - **Local models only.** Graphify talks only to the slot proxy, which reaches only Pipopiler. `brain-build.ps1` clears every cloud key variable for its run and sets `GRAPHIFY_BACKEND=openai`, which also stops Graphify's fallback to the `claude` CLI for naming communities.

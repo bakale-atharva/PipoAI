@@ -2,7 +2,7 @@
 
 ## Context
 Roles in the agent team:
-- **max (OpenClaw)** and **Mausbot** do the work. Mausbot is the always-on part.
+- **max (OpenClaw)** does the work. (Mausbot, once planned as the always-on part, was dropped on 2026-12-06.)
 - **Hermes** exists only to **learn**. It turns what happens in use into skills, gets better over time, and hands those skills to max. The more you use max (and Hermes), the stronger max gets.
 
 What was done so far, and what changes:

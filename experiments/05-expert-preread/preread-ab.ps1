@@ -5,7 +5,7 @@
 # identical text can be checked). Arm order rotates every round. The normal router is ALWAYS
 # restored afterwards (start.ps1 + cache restore). The embeddings server is not touched.
 # Usage: pwsh -File preread-ab.ps1 [-Rounds 3]          max can't reply while it runs.
-param([int]$Rounds = 3)
+param([int]$Rounds = 3, [string[]]$Only)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path $PSScriptRoot)
 $scripts = Join-Path $root 'Pipopiler\scripts'
@@ -19,8 +19,13 @@ if (-not (Test-Path $prereadExe)) { throw "missing $prereadExe (run build.ps1)" 
 $arms = [ordered]@{
     'official'    = @{ Exe = $officialExe; Env = '' }
     'preread-off' = @{ Exe = $prereadExe;  Env = 'set PIPO_PREREAD=0&& ' }
-    'preread-on'  = @{ Exe = $prereadExe;  Env = 'set PIPO_PREREAD=1&& set PIPO_PREREAD_LOG=1&& ' }
+    'preread-on'  = @{ Exe = $prereadExe;  Env = 'set PIPO_PREREAD=1&& set PIPO_PREREAD_LOG=1&& set PIPO_TRACE=0&& ' }
+    # Phase C2: same build, plus the expert trace ring (must match preread-on in speed and output)
+    'preread-on+trace' = @{ Exe = $prereadExe; Env = 'set PIPO_PREREAD=1&& set PIPO_PREREAD_LOG=1&& set PIPO_TRACE=1&& ' }
 }
+# -Only limits the run to some arms, e.g. -Only preread-on,preread-on+trace
+$Only = @($Only | % { $_ -split ',' } | % Trim | ? { $_ })   # pwsh -File passes "a,b" as one string
+if ($Only) { if ($bad = $Only | ? { $_ -notin $arms.Keys }) { throw "unknown arm(s): $($bad -join ', ')" }; foreach ($k in @($arms.Keys)) { if ($k -notin $Only) { $arms.Remove($k) } } }
 
 $routerCmd = (Get-CimInstance Win32_Process -Filter "Name='llama-server.exe'" | ? CommandLine -match '--models-preset' | Select -First 1).CommandLine
 if (-not $routerCmd) { throw 'normal router not running' }

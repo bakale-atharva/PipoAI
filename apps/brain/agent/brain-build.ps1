@@ -107,6 +107,13 @@ try {
     Write-Report "done in $mins min: $($j.nodes.Count) nodes, $edges edges, $comms communities; $($calls.Count) model calls, all to 127.0.0.1:8080 on slot $slot"
     if ($offbox) { Write-Report "WARNING: proxy log has unexpected lines: $($offbox -join ' | ')" }
     $ok = $true
+
+    # 6. send the graph to the Brain web app (keys from .env.local; values never printed)
+    . (Join-Path $repo 'scripts\env.ps1')
+    $envVars = try { Read-PipoEnv } catch { @{} }
+    $env:BRAIN_URL = $envVars['BRAIN_URL']; $env:BRAIN_INGEST_SECRET = $envVars['BRAIN_INGEST_SECRET']
+    & $python (Join-Path $PSScriptRoot 'upload.py') --tier $Tier --built-at $stamp 2>&1 | ForEach-Object { Write-Report "upload: $_" }
+    Remove-Item env:BRAIN_INGEST_SECRET -EA 0
 } catch {
     Write-Report "FAILED: $($_.Exception.Message)"
     if (Test-Path $backup) { Copy-Item $backup $graph -Force; Write-Report 'kept the previous graph' }

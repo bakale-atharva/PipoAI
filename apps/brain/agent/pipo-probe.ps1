@@ -26,6 +26,8 @@ $keys = 'PUSHER_APP_ID', 'PUSHER_KEY', 'PUSHER_SECRET', 'PUSHER_CLUSTER'
 $missing = $keys | Where-Object { -not $vars[$_] }
 if ($missing) { Write-Host "Brain probe: skipped (not set in .env.local: $($missing -join ', '))"; return }
 foreach ($k in $keys) { Set-Item "env:$k" $vars[$k] }
+# optional: with both, the Settings page's buttons work; without, it shows status only
+foreach ($k in 'BRAIN_URL', 'BRAIN_INGEST_SECRET') { if ($vars[$k]) { Set-Item "env:$k" $vars[$k] } }
 
 # model id -> tier, from Pipopiler's config, so the page can say fast / code / hard
 . (Join-Path $root 'Pipopiler\scripts\config.ps1')

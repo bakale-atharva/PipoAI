@@ -1,0 +1,213 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Datamatics (DESIGN.md). Pure black and white at data density: hairline rules, square
+ * corners, no shadows, no gradients. Greys are steps of one signal. The only hue is five
+ * muted status tints, always paired with a non-colour cue. The active path is full
+ * inversion. Light is the exact inversion of dark.
+ */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover: var(--popover);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-tile: var(--tile);
+  --color-tile-edge: var(--tile-edge);
+  --color-chip: var(--chip);
+  --color-rule: var(--rule);
+  --color-faint: var(--faint);
+  --color-urgent: var(--urgent);
+  --color-state-backlog: var(--state-backlog);
+  --color-state-unstarted: var(--state-unstarted);
+  --color-state-started: var(--state-started);
+  --color-state-completed: var(--state-completed);
+  --color-state-canceled: var(--state-canceled);
+
+  --radius-sm: 1px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
+  --radius-4xl: 2px;
+
+  --shadow-lift: 0 0 0 1px var(--rule);
+  --shadow-press: none;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-signal: signal 480ms steps(1, end) forwards;
+  @keyframes signal {
+    0% { opacity: 1; }
+    35% { opacity: 0; }
+    55% { opacity: 1; }
+    75%, 100% { opacity: 0; }
+  }
+}
+
+/* Light: the exact inversion of dark. */
+:root {
+  --radius: 2px;
+  --background: #ffffff;
+  --foreground: #000000;
+  --tile: #f5f5f5;
+  --tile-edge: #e6e6e6;
+  --chip: #ebebeb;
+  --popover: #ffffff;
+  --primary: #000000;
+  --primary-foreground: #ffffff;
+  --secondary: #f0f0f0;
+  --muted: #f0f0f0;
+  --muted-foreground: #5c5c5c;
+  --faint: #8c8c8c;
+  --destructive: #a8372a;
+  --border: #e0e0e0;
+  --rule: #cccccc;
+  --input: #8c8c8c;
+  --ring: #000000;
+  --urgent: #a8372a;
+  --state-backlog: #8c8c8c;
+  --state-unstarted: #8a7550;
+  --state-started: #4f6a8f;
+  --state-completed: #4e7a62;
+  --state-canceled: #8c8c8c;
+  --chart-1: #000000;
+  --chart-2: #4f6a8f;
+  --chart-3: #8a7550;
+  --chart-4: #4e7a62;
+  --chart-5: #8c8c8c;
+  /* Brain hologram (the /brain/model canvas only; the rest of the UI stays black and white).
+     Light: amber ink on the ground, normal blending, no bloom. */
+  --holo-dim: #e6cfa6;
+  --holo-1: #b36b00;
+  --holo-2: #8a4f00;
+  --holo-hot: #3d2200;
+  --holo-line: #b36b00;
+  --holo-fire: #d4141c;
+}
+
+.dark {
+  --holo-dim: #5a3a12;
+  --holo-1: #ffb347;
+  --holo-2: #ffd27a;
+  --holo-hot: #fff3d6;
+  --holo-line: #c9852f;
+  --holo-fire: #ff2a2a;
+  --background: #000000;
+  --foreground: #ffffff;
+  --tile: #0d0d0d;
+  --tile-edge: #1a1a1a;
+  --chip: #1a1a1a;
+  --popover: #0a0a0a;
+  --primary: #ffffff;
+  --primary-foreground: #000000;
+  --secondary: #141414;
+  --muted: #141414;
+  --muted-foreground: #a3a3a3;
+  --faint: #6b6b6b;
+  --destructive: #e07a6c;
+  --border: #1f1f1f;
+  --rule: #333333;
+  --input: #737373;
+  --ring: #ffffff;
+  --urgent: #e07a6c;
+  --state-backlog: #6b6b6b;
+  --state-unstarted: #b8a27a;
+  --state-started: #8aa3c7;
+  --state-completed: #86b29a;
+  --state-canceled: #4d4d4d;
+  --chart-1: #ffffff;
+  --chart-2: #8aa3c7;
+  --chart-3: #b8a27a;
+  --chart-4: #86b29a;
+  --chart-5: #6b6b6b;
+}
+
+/* The active path: full inversion. */
+@utility inverted {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+/* Data voice: monospace, tabular, slightly open. */
+@utility data {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* Section labels: small tracked uppercase mono. */
+@utility signal-label {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* Faint scan lines: keep an empty signal field alive (never placeholder bars). */
+@utility scanlines {
+  background: repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px 6px);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    font-family: var(--font-sans);
+    color-scheme: light;
+    scrollbar-color: var(--rule) transparent;
+    scrollbar-width: thin;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "tnum" 1, "ss01" 1;
+    caret-color: var(--foreground);
+  }
+  ::selection {
+    background: var(--foreground);
+    color: var(--background);
+  }
+  :focus-visible {
+    outline: 1px solid var(--ring);
+    outline-offset: 2px;
+  }
+  a {
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

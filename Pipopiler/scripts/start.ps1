@@ -15,6 +15,7 @@ function Start-Detached([string[]]$argv, [string]$log) {
     $q = { param($s) if ($s -match '[\s"]') { '"' + ($s -replace '"', '\"') + '"' } else { $s } }
     # WMI-launched processes don't inherit this shell's environment, so set the switch inside cmd
     $envSet = if ($Pipo.PreRead) { 'set PIPO_PREREAD=1&& ' } else { '' }
+    if ($Pipo.Trace) { $envSet += 'set PIPO_TRACE=1&& ' }
     $cmdline = 'cmd.exe /c "' + $envSet + (& $q $Pipo.ServerExe) + ' ' + (($argv | % { & $q "$_" }) -join ' ') + " > `"$log`" 2>&1`""
     $r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdline; CurrentDirectory = $Pipo.Root }
     if ($r.ReturnValue -ne 0) { throw "process create failed ($($r.ReturnValue))" }

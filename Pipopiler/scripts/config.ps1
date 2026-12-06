@@ -19,6 +19,9 @@ $Pipo = [ordered]@{
     # Revert: ServerExe = OfficialExe and PreRead = $false, then restart (scripts\stop-all + start-all).
     ServerExe     = Join-Path (Split-Path $PSScriptRoot) 'bin\llama-b12973-preread\llama-server.exe'
     PreRead       = $true       # sets PIPO_PREREAD=1 for the servers start.ps1 launches
+    # Phase C2 (.plans/BRAINVIEW.md): the same DLL writes each layer's picked experts to the shared
+    # ring Local\PipoExpertTrace for the brain probe. Observation only. Revert: $false, then restart.
+    Trace         = $true       # sets PIPO_TRACE=1 for the servers start.ps1 launches
 
     # Router (phase 7): one llama-server process; each model runs as a child process,
     # loaded when a request names it. --models-max 1 keeps only one model in VRAM/RAM.

@@ -68,5 +68,6 @@ if (-not (Test-Path $preread)) {
     "copying $official -> $preread"
     Copy-Item $official $preread -Recurse
 }
-Copy-Item $built.FullName (Join-Path $preread $dll) -Force
+try { Copy-Item $built.FullName (Join-Path $preread $dll) -Force -ErrorAction Stop }
+catch { throw "built, but $dll is in use by a running server: run Pipopiler\scripts\stop.ps1, re-run build.ps1 (no rebuild needed), then start.ps1" }
 "installed $dll into $preread"

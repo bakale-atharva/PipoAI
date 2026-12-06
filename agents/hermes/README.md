@@ -2,7 +2,7 @@
 
 **Status:** running (Hermes Agent v0.23.6, native Windows, installed in `C:\Users\nitin\.hermes`, the `HERMES_HOME` user variable).
 
-**Hermes does not do the daily work.** `max` (OpenClaw) and Mausbot do that. Hermes exists to **learn**. It studies what max did, writes skills, and once you approve a skill, max gets it. The more max is used, the stronger it gets.
+**Hermes does not do the daily work.** `max` (OpenClaw) does that. Hermes exists to **learn**. It studies what max did, writes skills, and once you approve a skill, max gets it. The more max is used, the stronger it gets.
 
 ```
  max (OpenClaw) conversations ─▶ export-max-transcripts.ps1 ─▶ inbox digests

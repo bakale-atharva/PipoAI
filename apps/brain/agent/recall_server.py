@@ -32,6 +32,7 @@ BRAIN = Path.home() / ".pipoai-brain"
 VAULT = BRAIN / "vault"
 GRAPH = BRAIN / "graphify-out" / "graph.json"
 LOG = BRAIN / "recall.log"
+EVENTS = BRAIN / "recall-events.jsonl"   # file + section of each hit, for the live memory page (no question text)
 
 STOP = set("""a an the and or but if of to in on at by for with from into about as is are was were be been
 being do does did done have has had i me my mine you your yours we our us he she it its they them their this
@@ -94,6 +95,7 @@ def split_sections(rel: str, raw: str) -> list[dict]:
 class Brain:
     def __init__(self):
         self.stamp = None
+        self.hits = []
         self.load()
 
     def _stamp(self):
@@ -129,6 +131,7 @@ class Brain:
                 self.adj[e["target"]].add(e["source"])
 
     def recall(self, question: str, token_budget: int = 1000) -> str:
+        self.hits = []
         self.load()
         q = words(question)
         if not q or not self.secs:
@@ -171,6 +174,7 @@ class Brain:
                     break
                 block = block[:budget] + " ..."
             out.append(block)
+            self.hits.append({"file": s["file"], "section": s["heading"]})
             used += len(block)
         regions = sorted({self.nodes[n]["region"] for _, n in hits if self.nodes[n]["region"]})
         tail = ""
@@ -194,6 +198,20 @@ def log(question, ms, chars):
         pass
 
 
+def log_event(ms, hits):
+    """One JSON line per lookup for the probe to publish while the memory page is open: when, how
+    long, and the file and section of each note returned. Never the question."""
+    try:
+        line = json.dumps({"t": round(time.time(), 3), "ms": round(ms, 1), "hits": hits[:40]}, separators=(",", ":"))
+        with open(EVENTS, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+        if EVENTS.stat().st_size > 2_000_000:          # keep it small: the last 2,000 lookups
+            keep = EVENTS.read_text(encoding="utf-8").splitlines()[-2000:]
+            EVENTS.write_text("\n".join(keep) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ask")
@@ -203,6 +221,7 @@ def main():
     if a.ask:
         t = time.perf_counter()
         text = brain.recall(a.ask, a.budget)
+        log_event((time.perf_counter() - t) * 1000, brain.hits)   # a real lookup: the memory page shows it too
         print(text)
         print(f"\n({(time.perf_counter() - t) * 1000:.1f} ms, ~{len(text) // 4} tokens)", file=sys.stderr)
         return
@@ -218,7 +237,9 @@ def main():
         """Search your long-term memory (Atharva, his laptop and setup, PipoAI, your skills, past conversations). Returns the matching notes with their source."""
         t = time.perf_counter()
         text = brain.recall(question, max(200, min(int(token_budget), 3000)))
-        log(question, (time.perf_counter() - t) * 1000, len(text))
+        ms = (time.perf_counter() - t) * 1000
+        log(question, ms, len(text))
+        log_event(ms, brain.hits)
         return text
 
     mcp.run()   # stdio

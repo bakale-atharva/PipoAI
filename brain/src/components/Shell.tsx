@@ -1,7 +1,7 @@
 "use client";
 
 import { UserButton } from "@clerk/nextjs";
-import { Command } from "lucide-react";
+import { Command, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -18,10 +18,22 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [palette, setPalette] = useState(false);
+  const [menu, setMenu] = useState(false);
   const gPending = useRef(0);
+
+  // the phone menu covers the page: keep the page behind it from scrolling
+  useEffect(() => {
+    if (!menu) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [menu]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((p) => !p);
@@ -88,17 +100,20 @@ export function Shell({ children }: { children: ReactNode }) {
           <span className="md:hidden flex items-center gap-2">
             <Mark size={16} />
           </span>
-          <span className="signal-label">Workspace</span>
-          <span className="data text-faint">/</span>
+          <span className="signal-label hidden sm:inline">Workspace</span>
+          <span className="data text-faint hidden sm:inline">/</span>
           <span className="text-[13.5px] font-medium">PipoAI</span>
-          <nav className="md:hidden flex gap-3 ml-2 text-[13px]">
-            {NAV.map((n) => (
-              <Link key={n.href} href={n.href} className={active(n.href) ? "underline" : "text-muted-foreground"}>
-                {n.label}
-              </Link>
-            ))}
-          </nav>
           <div className="ml-auto flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMenu((m) => !m)}
+              aria-expanded={menu}
+              aria-controls="phone-menu"
+              aria-label={menu ? "Close menu" : "Open menu"}
+              className="md:hidden order-last -mr-1 flex size-9 items-center justify-center border border-rule hover:border-foreground transition-colors duration-[120ms]"
+            >
+              {menu ? <X aria-hidden className="size-4" /> : <Menu aria-hidden className="size-4" />}
+            </button>
             <ThemeToggle />
             <button
               onClick={() => setPalette(true)}
@@ -112,6 +127,44 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <main className="@container/main flex min-w-0 flex-1 flex-col">{children}</main>
       </div>
+
+      {menu && (
+        <div id="phone-menu" className="md:hidden fixed inset-x-0 top-12 bottom-0 z-40 flex flex-col bg-background">
+          <nav aria-label="Pages" className="flex flex-col border-b border-rule">
+            {NAV.map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setMenu(false)}
+                aria-current={active(href) ? "page" : undefined}
+                className={`flex h-12 items-center gap-3 border-t border-rule px-4 text-[15px] first:border-t-0 ${
+                  active(href) ? "inverted font-medium" : "active:bg-tile"
+                }`}
+              >
+                <Icon aria-hidden className={`size-4 ${active(href) ? "" : "text-muted-foreground"}`} />
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <div className="p-4">
+            <button
+              type="button"
+              onClick={() => {
+                setMenu(false);
+                setPalette(true);
+              }}
+              className="flex h-10 w-full items-center gap-2 border border-rule px-3 text-[14px] text-muted-foreground"
+            >
+              <Command aria-hidden className="size-3.5" />
+              Search and commands
+            </button>
+          </div>
+          <div className="mt-auto flex items-center gap-3 border-t border-rule p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <UserButton />
+            <span className="signal-label">PipoAI</span>
+          </div>
+        </div>
+      )}
 
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
     </div>

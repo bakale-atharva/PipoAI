@@ -1,2 +1,9 @@
 allowBuilds:
   core-js: true
+
+# pnpm refuses packages younger than a day (minimumReleaseAge). These two came out on 2026-12-05,
+# so pin the previous releases; both are within the ranges their parents ask for. Remove the pins
+# once the newer ones are a few days old.
+overrides:
+  n8ao: 2.1.0
+  tabbable: 6.5.2

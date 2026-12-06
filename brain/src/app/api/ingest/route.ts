@@ -39,7 +39,12 @@ export async function POST(req: Request) {
     communities: new Set(graph.nodes.map((n) => n.community).filter((c) => c != null)).size,
     report: String(s?.report ?? "").slice(0, 20000),
   };
-  await putJson("graph.json", graph);
-  await putJson("summary.json", summary);
+  try {
+    await putJson("graph.json", graph);
+    await putJson("summary.json", summary);
+  } catch (e) {
+    // the caller is already authenticated; Blob's messages name the problem, never the token
+    return Response.json({ error: `store: ${(e as Error).message}`.slice(0, 300) }, { status: 500 });
+  }
   return Response.json({ ok: true, nodes: summary.nodes, links: summary.links });
 }

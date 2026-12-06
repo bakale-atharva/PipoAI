@@ -46,7 +46,7 @@ To start or stop the whole stack (engine + OpenClaw gateway), use `../scripts/st
 |---|---|---|---|---|---|---|
 | **fast** (default) | Qwen3.5-4B Q4_K_M | fully on GPU | 64k, KV q4_0 | ~1,750 | ~49 | ~8 s |
 | **code** | Qwen3-Coder-30B-A3B UD-IQ3_XXS (12.0 GB, [experiment 6](../experiments/06-smaller-quants/README.md)) | experts from SSD, pre-read on | 32k, KV q4_0 | ~124 | ~1.8 | ~26 s |
-| **hard** | Qwen3.6-35B-A3B UD-IQ3_XXS (12.3 GB, [experiment 6](../experiments/06-smaller-quants/README.md)) | experts from SSD, pre-read on ([experiment 5](../experiments/05-expert-preread/README.md)) | 48k, KV q4_0 ([experiment 4](../experiments/04-ram-headroom/README.md)) | ~120 | 2.9–4.1 | ~30–60 s |
+| **hard** | Qwen3.6-35B-A3B UD-IQ3_XXS (12.3 GB, [experiment 6](../experiments/06-smaller-quants/README.md)) | experts from SSD, pre-read on ([experiment 5](../experiments/05-expert-preread/README.md)) | 64k, KV q4_0 (48k in [experiment 4](../experiments/04-ram-headroom/README.md); raised 2026-12-05 for Hermes, not re-benchmarked) | ~120 | 2.9–4.1 (measured at 48k) | ~30–60 s |
 
 Measured 2026-12-04 with LM Studio closed, a 2k-token prompt and 64 generated tokens. All three pass the tool-call test (`tool-test.ps1`).
 
@@ -110,6 +110,25 @@ Measured with `bench.ps1` on Qwen3.6-35B-A3B, every expert memory-mapped from th
 2. restores the saved cache.
 
 After that it checks every 5 minutes. It restarts whichever server died, and re-saves a loaded model's cache when its slot changed and is idle, at most once per hour per model. That cap limits SSD writes in the worst case. A single instance is enforced with a mutex, and the log is `logs/service.log`.
+
+**Two slots on the fast model (2026-12-06).**
+- Slot 0 is max's (OpenClaw sends `id_slot: 0`) and slot 1 is Hermes's (`id_slot: 1`), so neither wipes the other's prompt cache.
+- Both share one 64k KV pool (`kv-unified`, `no-cache-idle-slots`), so max's budget is 44k.
+- Cost: +114 MB VRAM, and prompt speed is unchanged.
+- The saved cache file (`warm-cache.ps1`) is always slot 0. Hard and code stay at 1 slot.
+- Slot counts are written per model into the preset (`np`), not on the router command line.
+
+**VRAM demotion auto-reload (2026-12-06).** When another app takes VRAM, Windows (WDDM) moves part of the fast model's GPU memory to shared system RAM and never moves it back. Prompt reading then drops from ~1,750 to ~45 tok/s.
+- **Healthy baseline:** ~3.6 GB dedicated and ~200–290 MB shared. Demoted: 396–590 MB shared (396 was already slow).
+- **What the service does:** every 30 s it reads the fast model's shared GPU memory. If that's over 320 MB on two readings in a row while the model is idle, it:
+  1. saves the prompt cache;
+  2. unloads the model (`POST /models/unload`);
+  3. runs `preload.ps1`, which reloads it and restores the cache.
+- **Limits:** at most once per 10 min. Tune with `-DemoteSharedMB`, `-DemoteCheckSec` and `-DemoteBackoffMin`.
+- **Tested:** it repaired a demotion (586 → 204 MB shared) about 40 s after detection. Look for `demoted` lines in `logs\service.log`.
+- **Fixed 2026-12-06 (found by the first brain build):**
+  - **The reload cut off a running request twice.** On a demoted model, one 512-token batch can take over 10 s, and `/slots` only answers between batches. The busy check timed out, and the timeout was read as "idle". Now `Test-PipoBusy -OnError $true` counts no answer as busy.
+  - **A save could wipe max's cache.** If a client's request reloaded the model before `preload` could, the restore was skipped (preload got "model is already running"). The next save then wrote the empty slot over the 487 MB cache file. `warm-cache.ps1 -Save` now saves to a temp file and keeps the old one when 0 tokens were saved.
 
 **Known gap (found 2026-12-05):** this llama-server build's `GET /slots` returns only `id`, `n_ctx`, `speculative` and `is_processing`, with no task id or cache size. So the "slot changed" check never fires, and the periodic re-save never runs. The saved cache files are only as new as the last manual `warm-cache.ps1 -Save`.
 

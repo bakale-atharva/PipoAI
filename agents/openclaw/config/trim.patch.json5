@@ -28,6 +28,12 @@
       "progress_card", "create_goal", "get_goal", "update_goal",
       "sessions_create", "sessions_spawn",   // spawning = extra slow model runs
     ],
+    // Tool Search stays on (default "tools" mode), but max's memory lookup is always visible:
+    // as a deferred tool the 4B model never found it (tool_search ranks "graph" tools low for
+    // questions like "what's my setup?"). brain__recall's schema is short (~100 tokens).
+    toolSearch: {
+      exclude: [{ source: "mcp", name: "brain__recall" }],
+    },
   },
   agents: {
     defaults: {

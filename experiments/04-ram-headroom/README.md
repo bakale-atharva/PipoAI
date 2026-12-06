@@ -88,3 +88,8 @@ You chose **48k context with a q4_0 KV cache**, and it's now live:
 | File | Purpose |
 |---|---|
 | `ram-ab.ps1` | A/B of hard-model variants on a temporary router, always restoring the normal router afterwards. Per-run rows go to `Pipopiler/logs/ram-ab.csv`. |
+
+## Update (2026-12-05): hard tier raised to 64k
+Hermes Agent refuses models with less than 64k context, and its nightly learning job runs on the hard tier. So the hard tier now uses **64k + q4_0 KV** (`config.ps1` `Ctx = 65536`; OpenClaw `contextWindow 65536`, `contextTokens 56000`).
+- **Not re-benchmarked**, at your call. Generation will probably be a little slower than at 48k when RAM is tight (run 2 measured 64k/q4_0 at +30% over 64k/q8_0 on the old Q4_K_M; run 3 measured 48k/q4_0 at +17%). Today's model is the smaller UD-IQ3_XXS (experiment 6).
+- **Checked:** the router serves `n_ctx` 65536, the hard model loads in 9 s, and VRAM peaks at 3.76 GB.

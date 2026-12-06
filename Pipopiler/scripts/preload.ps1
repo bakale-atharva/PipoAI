@@ -26,7 +26,7 @@ if ($loaded -ne $id) {
     # don't cut off a reply in progress on the other model
     if ($loaded) {
         $sw = [Diagnostics.Stopwatch]::StartNew()
-        while (($s = Get-Slot $loaded) -and $s.is_processing) {
+        while (Test-PipoBusy $loaded) {   # any slot (max's or Hermes's) mid-reply
             if ($sw.Elapsed.TotalSeconds -gt $WaitBusySec) { Write-Host "$loaded still busy after $WaitBusySec s; not switching"; exit 2 }
             Start-Sleep 5
         }

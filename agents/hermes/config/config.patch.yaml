@@ -1,0 +1,83 @@
+# Hermes Agent settings for PipoAI. Applied by ../scripts/hermes-apply.ps1 into
+# $env:HERMES_HOME\config.yaml (C:\Users\nitin\.hermes; never committed).
+#
+# Format: one dotted key per line, "key: value", passed to `hermes config set`.
+# Values are YAML scalars or JSON-style lists. Keep comments on their own lines.
+# Keys under "pipoai." are not Hermes keys; hermes-apply.ps1 handles them itself.
+
+# --- Model: Pipopiler's fast tier (Qwen3.5-4B, fully on GPU, 64k ctx) --------------
+# Hermes refuses windows under 64k, so hard (48k) and code (32k) can't be used yet.
+# The id must match the router section generated from Pipopiler/scripts/config.ps1.
+providers.pipopiler.base_url: http://127.0.0.1:8080/v1
+providers.pipopiler.api_key: pipopiler-local
+# Prompt reading streams nothing back; allow long cold reads, like max (1800 s).
+providers.pipopiler.request_timeout_seconds: 1800
+# Qwen3.5 vendor sampling, same as max's fast tier; the fast tier answers without thinking.
+providers.pipopiler.extra_body.temperature: 0.7
+providers.pipopiler.extra_body.top_p: 0.8
+providers.pipopiler.extra_body.top_k: 20
+providers.pipopiler.extra_body.min_p: 0
+providers.pipopiler.extra_body.chat_template_kwargs.enable_thinking: false
+# Hermes's own slot on the fast model (slot 0 is max's), so neither wipes the other's cache.
+providers.pipopiler.extra_body.id_slot: 1
+# The nightly learning pass (learn-nightly.ps1) uses the hard tier (Qwen3.6-35B, 64k) through its
+# own provider entry, so it gets that model's vendor sampling and keeps thinking on.
+providers.pipopiler-hard.base_url: http://127.0.0.1:8080/v1
+providers.pipopiler-hard.api_key: pipopiler-local
+providers.pipopiler-hard.request_timeout_seconds: 3600
+providers.pipopiler-hard.extra_body.temperature: 0.6
+providers.pipopiler-hard.extra_body.top_p: 0.95
+providers.pipopiler-hard.extra_body.top_k: 20
+providers.pipopiler-hard.extra_body.min_p: 0
+model.provider: pipopiler
+model.default: qwen3.5-4b
+model.base_url: http://127.0.0.1:8080/v1
+model.context_length: 65536
+agent.reasoning_effort: none
+
+# --- No cloud models, no extra model runs on the one shared slot ----------------------
+# Never borrow the Claude Code / Codex logins (single-use refresh tokens; no cloud models).
+auth.adopt_external_logins: false
+# Hermes's job is to LEARN (it writes skills that get published to max), so the learning
+# loop stays on: skill-creation nudges, the post-turn review, and the curator. In the day
+# they use the fast model; the deep pass is the nightly hard-tier job (learn-nightly.md).
+auxiliary.compression.provider: main
+auxiliary.curator.provider: main
+auxiliary.background_review.enabled: true
+auxiliary.background_review.provider: main
+skills.creation_nudge_interval: 15
+memory.nudge_interval: 10
+# Title generation is cosmetic and costs an extra run on the one shared slot.
+auxiliary.title_generation.enabled: false
+telemetry.shared_metrics.enabled: false
+telemetry.shared_metrics.send: false
+updates.check: false
+
+# --- Grounding, same as max: Parallel search + Context7 (hosted MCP, no keys) --------
+mcp_servers.parallel-search.url: https://search.parallel.ai/mcp
+mcp_servers.parallel-search.timeout: 60
+# send_feedback would let the bot post reports to Parallel; hide it.
+mcp_servers.parallel-search.tools.exclude: ["send_feedback"]
+mcp_servers.context7.url: https://mcp.context7.com/mcp
+mcp_servers.context7.timeout: 60
+# max's memory (apps/brain): the same local recall tool max uses, so the learning pass and the
+# Discord chats can see what max already knows. ~2 ms per lookup, no model call.
+mcp_servers.brain.command: C:/Users/nitin/AppData/Roaming/uv/tools/graphifyy/Scripts/python.exe
+mcp_servers.brain.args: ["D:/PipoAI/apps/brain/agent/recall_server.py"]
+mcp_servers.brain.timeout: 30
+mcp_servers.brain.tools.include: ["recall"]
+mcp_servers.brain.tools.resources: false
+mcp_servers.brain.tools.prompts: false
+
+# --- Discord (the token and IDs come from .env.local via hermes-discord.ps1) ----------
+discord.require_mention: true
+
+# --- Trim the fixed prompt (handled by hermes-apply.ps1) ------------------------------
+# Toolsets turned off on the CLI and Discord: browser (Chromium RAM), vision/image/TTS
+# (text-only model, cloud keys), built-in web (needs a search key; Parallel MCP does it),
+# delegation/code_execution (extra model runs and a second sandbox), connections, computer use.
+pipoai.toolsets.platforms: ["cli", "discord"]
+pipoai.toolsets.disable: ["web", "browser", "code_execution", "vision", "image_gen", "tts", "connections", "delegation", "computer_use"]
+# Every other BUNDLED skill goes into skills.disabled. Learned skills (agent-created or
+# /learn) are never disabled: they are what Hermes publishes to max.
+pipoai.skills.keep: ["hermes-agent", "codebase-inspection", "systematic-debugging", "grounded-citations", "pdf"]

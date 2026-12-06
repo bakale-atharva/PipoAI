@@ -51,6 +51,7 @@ foreach ($id in $Pipo.Models.Keys) {
     $ini.Add("n-cpu-moe = $($m.NCpuMoe)")
     $ini.Add("ctk = $($m.KvType)"); $ini.Add("ctv = $($m.KvType)")
     $ini.Add("b = $($m.Batch)"); $ini.Add("ub = $($m.UBatch)")
+    $ini.Add("np = $(if ($m.Parallel) { $m.Parallel } else { $Pipo.Parallel })")
     foreach ($k in $m.Extra.Keys) { $ini.Add("$k = $($m.Extra[$k])") }
     if ($id -eq $Pipo.DefaultModel) { $ini.Add('load-on-startup = true') }
     $ini.Add('')
@@ -63,7 +64,7 @@ Set-Content $iniPath $ini -Encoding utf8NoBOM
 $argv = @(
     '--models-preset', $iniPath, '--models-max', $Pipo.ModelsMax,
     '--host', $Pipo.Host, '--port', $Pipo.Port,
-    '-ngl', $Pipo.GpuLayers, '-np', $Pipo.Parallel, '-fa', 'on',
+    '-ngl', $Pipo.GpuLayers, '-fa', 'on',   # no -np here: slots are per model (preset "np")
     '-t', $Pipo.Threads, '-tb', $Pipo.BatchThreads,
     '--cache-ram', $Pipo.CacheRamMiB,
     $(if ($Pipo.Repack) { '--repack' } else { '--no-repack' }),

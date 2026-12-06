@@ -22,6 +22,9 @@ if (-not $NoTrim) {
     openclaw config patch --file (Join-Path $dir 'trim.patch.json5') `
         --replace-path tools.deny --replace-path agents.defaults.skills @extra
     if ($LASTEXITCODE) { throw 'trim patch failed' }
+    # the trim list replaced the allowlist; add back the skills Hermes published (step 4)
+    . (Join-Path $PSScriptRoot 'max-skills.ps1')
+    if (Get-PublishedSkills) { $l = Set-MaxSkillAllowlist -DryRun:$DryRun; Write-Host "max skills: $($l -join ', ')" }
 }
 if (-not $DryRun) {
     openclaw config validate

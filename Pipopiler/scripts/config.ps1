@@ -28,6 +28,9 @@ $Pipo = [ordered]@{
     DefaultModel  = 'qwen3.5-4b'   # loaded at startup; OpenClaw's default ("fast")
 
     # Shared by every model (passed on the router command line; children inherit them).
+    # Parallel is the default slot count per model; it's written into each model's preset
+    # section (a model can override it with its own Parallel), not the command line, because
+    # command-line flags beat preset values.
     Parallel      = 1
     GpuLayers     = 99          # all dense layers on GPU
     Threads       = 6           # phase 3: 6 beat 4 and 8 for generation
@@ -58,7 +61,14 @@ $Pipo.Models = [ordered]@{
         # 64k with a q4_0 KV cache takes the same VRAM as 32k/q8 (only 1 in 4 layers keeps a KV cache).
         # OpenClaw's ~10k prompt + tool results overflowed a 32k window (21k budget) in testing.
         Ctx = 65536; NCpuMoe = 0; KvType = 'q4_0'; Batch = 2048; UBatch = 512
-        Extra = [ordered]@{ 'checkpoint-min-step' = 512; 'ctx-checkpoints' = 24 }
+        # 2 slots (2026-12-06): slot 0 = max (OpenClaw sends id_slot 0), slot 1 = Hermes (id_slot 1),
+        # so neither one's turn wipes the other's prompt cache. Both share ONE 64k KV pool
+        # (kv-unified) - two separate 64k caches don't fit in 4 GB - so max's budget is ~44k
+        # (llamacpp.patch.json5) to leave ~20k for Hermes. no-cache-idle-slots: don't evict an idle
+        # slot to the 1 GB host cache when the other starts (max's ~1.1 GB cache wouldn't fit).
+        Parallel = 2
+        Extra = [ordered]@{ 'checkpoint-min-step' = 512; 'ctx-checkpoints' = 24
+                            'kv-unified' = 'true'; 'no-cache-idle-slots' = 'true' }
     }
     'qwen3-coder-30b-a3b' = [ordered]@{
         # Experiment 6 (experiments/06-smaller-quants): UD-IQ3_XXS (12.0 GB) generated ~85% faster than
@@ -85,7 +95,10 @@ $Pipo.Models = [ordered]@{
         # Experiment 4 (experiments/04-ram-headroom): a shorter context leaves experts more RAM.
         # 48k + q4_0 KV generated +17% vs 64k/q8 (more when RAM is tight) and keeps ~25k tokens
         # for conversation after OpenClaw's ~23k system prompt. 32k was faster (+23-60%) but too small.
-        Ctx = 49152; NCpuMoe = 99; KvType = 'q4_0'; Batch = 4096; UBatch = 4096
+        # 2026-12-05: raised to 64k + q4_0 KV so Hermes can use it (Hermes refuses windows under
+        # 64k). Not re-benchmarked: experiment 4 measured 64k/q4_0 at +30% vs 64k/q8_0 on the old
+        # Q4_K_M; expect generation a little below the 48k setting when RAM is tight.
+        Ctx = 65536; NCpuMoe = 99; KvType = 'q4_0'; Batch = 4096; UBatch = 4096
         # hybrid recurrent layers: no --cache-reuse; dense checkpoints so new sessions reuse the prefix
         Extra = [ordered]@{ 'checkpoint-min-step' = 512; 'ctx-checkpoints' = 24 }
     }
@@ -99,8 +112,17 @@ function Get-PipoModel([string]$Id) {
     if (-not $hit) { throw "unknown model '$Id' (known: $($Pipo.Models.Keys -join ', '))" }
     $hit
 }
-# Saved prompt cache file per model.
+# Saved prompt cache file per model (always slot 0 = max's conversation).
 function Get-PipoSlotFile([string]$Id) { "openclaw-$Id.bin" }
+# True when any slot of model $Id is mid-reply (the fast model has 2 slots: max and Hermes).
+# -OnError: what to answer when /slots doesn't reply. llama-server answers /slots between batches,
+# so on a demoted model (one 512-token batch can take >10 s) the call times out *because* it's busy.
+# Callers that would interrupt a request (the demotion reload) pass $true; wait loops keep $false.
+function Test-PipoBusy([string]$Id, [bool]$OnError = $false) {
+    if (-not $Id) { return $false }
+    try { [bool](@(Invoke-RestMethod "http://$($Pipo.Host):$($Pipo.Port)/slots?model=$([uri]::EscapeDataString($Id))" -TimeoutSec 10) | ? is_processing) }
+    catch { $OnError }
+}
 
 # download-model.ps1 defaults to the default model.
 $_d = $Pipo.Models[$Pipo.DefaultModel]

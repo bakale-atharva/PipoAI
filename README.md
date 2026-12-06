@@ -13,7 +13,7 @@ PipoAI/
   Pipopiler/         # inference engine: model router, three tiers, embeddings, prompt cache
   agents/            # one folder per agent framework
     openclaw/        # agent "max" (Telegram + Discord)
-    hermes/          # planned
+    hermes/          # learning engine: turns max's use into skills for max
     mausbot/         # planned
   experiments/       # numbered research steps, done in order (see experiments/README.md)
     01-prefetcher/       # outside SSD prefetcher: done, no speed-up
@@ -23,6 +23,7 @@ PipoAI/
     05-expert-preread/   # router-aware expert pre-read: done, +46%, now default
     06-smaller-quants/   # fewer bytes per token: planned
   apps/
+    brain/           # max's memory graph (Graphify, local models) + the "brain" viewer
     monitor/         # .exe + web app: planned
   docs/
     plans/           # implementation plans (PIPOPILER.MD phases 1-6, ROUTER.md phase 7, EXPERTPRE-READ.md experiment 5)
@@ -35,18 +36,20 @@ PipoAI/
 |---|---|---|
 | [Pipopiler](Pipopiler/README.md) | Streams mixture-of-experts weights from the SSD, so ~30B models run on 8 GB RAM and 4 GB VRAM. Serves fast / code / hard tiers on `127.0.0.1:8080/v1` and embeddings on `:8081`. | running |
 | [agents/openclaw](agents/openclaw/README.md) | OpenClaw agent `max`: local models only, memory search, web search (Parallel MCP), docs (Context7 MCP). | running |
-| [agents/hermes](agents/hermes/README.md), [agents/mausbot](agents/mausbot/README.md) | The rest of the agent team. | planned |
+| [agents/hermes](agents/hermes/README.md) | Hermes Agent, the learning engine. Studies max's conversations nightly on the hard tier, writes skills, and publishes the ones you approve (Discord bot "Nous" or CLI) to max. | running |
+| [agents/mausbot](agents/mausbot/README.md) | Always-on agent. | planned |
 | [experiments](experiments/README.md) | Six numbered experiments on the SSD bottleneck, worked through in order: 1 prefetcher (no gain), 2 disk health, 3 disk competitors, 4 RAM headroom, 5 expert pre-read, 6 smaller quants. | 1–5 done (4: 48k context; 5: +46% generation, now default); 6 next |
+| [apps/brain](apps/brain/README.md) | max's memory as a graph (Graphify on local models): rebuilt at 03:00 on the hard model, updated every 4 h on the fast model. Next: max's `brain` tool and the viewer. | memory graph running |
 | [apps/monitor](apps/monitor/README.md) | Monitoring `.exe` and web app. | planned |
 
 ## Everyday commands
 
 ```powershell
-pwsh -File scripts\start-all.ps1     # Pipopiler service (servers + cache) and the OpenClaw gateway
+pwsh -File scripts\start-all.ps1     # Pipopiler service (servers + cache), the OpenClaw gateway and Hermes's gateway
 pwsh -File scripts\stop-all.ps1      # stops all of it
 ```
 
-Both also start automatically at login (`Startup\Pipopiler.cmd` and the OpenClaw gateway login item).
+All three also start automatically at login (`Startup\Pipopiler.cmd`, the OpenClaw gateway login item and the Hermes gateway login item). Hermes's nightly learning run is a Scheduled Task at 03:00.
 
 ## Conventions
 

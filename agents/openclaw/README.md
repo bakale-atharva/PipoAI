@@ -40,6 +40,7 @@ Changes hot-reload. Restart the gateway (`openclaw gateway restart`) for channel
 - **Memory search:** `nomic-embed-text-v1.5` on Pipopiler's CPU embeddings server (`:8081`). After changing the embedding model, rebuild the index with the gateway stopped: `openclaw gateway stop --force`, then `openclaw memory status --index --agent max`, then `openclaw gateway start`.
 - **Web search:** [Parallel's free MCP](https://github.com/parallel-web/search-mcp) (`search.parallel.ai`, no key; queries go to parallel.ai). `send_feedback` is hidden. DuckDuckGo is off, because it answers every request from Node with a bot challenge.
 - **Docs and versions:** [Context7 MCP](https://mcp.context7.com/mcp) (no key), the fallback when web search fails.
+- **Memory:** the `brain__recall` tool (local MCP server, `apps/brain/agent/recall_server.py`) searches all of max's memory in ~4 ms. It's always visible (`tools.toolSearch.exclude` in `trim.patch.json5`), costs +346 prompt tokens, and `AGENTS.md` says to check it first.
 - **Workspace rule** (in `~\.openclaw\workspace\AGENTS.md`): on `fast`, suggest `/model hard|code` for hard tasks. For versions and releases, use web search first, then Context7, and never invent versions or dates.
 
 ## Channels

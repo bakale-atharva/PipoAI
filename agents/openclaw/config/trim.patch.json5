@@ -35,7 +35,13 @@
     // message = send a long answer in parts; automations = cron jobs for long-running tasks.
     alsoAllow: ["message", "automations"],
     toolSearch: {
-      exclude: [{ source: "mcp", name: "brain__recall" }],
+      exclude: [
+        { source: "mcp", name: "brain__recall" },
+        // the gig finder is max's main tool for the freelance task; ~250 tokens of schema
+        { source: "mcp", name: "gigs__find" },
+        { source: "mcp", name: "gigs__details" },
+        { source: "mcp", name: "gigs__save" },
+      ],
     },
   },
   agents: {

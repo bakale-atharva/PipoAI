@@ -41,6 +41,7 @@ Changes hot-reload. Restart the gateway (`openclaw gateway restart`) for channel
 - **Web search:** [Parallel's free MCP](https://github.com/parallel-web/search-mcp) (`search.parallel.ai`, no key; queries go to parallel.ai). `send_feedback` is hidden. DuckDuckGo is off, because it answers every request from Node with a bot challenge.
 - **Docs and versions:** [Context7 MCP](https://mcp.context7.com/mcp) (no key), the fallback when web search fails.
 - **Memory:** the `brain__recall` tool (local MCP server, `apps/brain/agent/recall_server.py`) searches all of max's memory in ~4 ms. It's always visible (`tools.toolSearch.exclude` in `trim.patch.json5`), costs +346 prompt tokens, and `AGENTS.md` says to check it first.
+- **Gigs:** `tools/gigs_server.py` (local MCP server) gives max `gigs__find`, `gigs__details` and `gigs__save`. They work over job feeds and APIs that allow automated access: Freelancer RSS, HN, RemoteOK, WWR, Remotive, Jobicy and Himalayas. Each gig is one line, and saved gigs go to `D:\PipoAI\out\gigs\RESEARCH.md`. Upwork, Guru and Reddit block bots. Test: `python tools/gigs_server.py --find "react, next.js"`.
 - **Workspace rule** (in `~\.openclaw\workspace\AGENTS.md`): on `fast`, suggest `/model hard|code` for hard tasks. For versions and releases, use web search first, then Context7, and never invent versions or dates.
 
 ## Long conversations and long answers

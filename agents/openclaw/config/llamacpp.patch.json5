@@ -13,8 +13,8 @@
         api: "openai-completions",
         apiKey: "pipopiler-local",
         // Raises OpenClaw's LLM idle/first-token watchdog (it cancelled a 21k-token
-        // cold prompt at 300 s). Prompt reading streams nothing back, so allow 30 min.
-        timeoutSeconds: 1800,
+        // cold prompt at 300 s). Prompt reading streams nothing back, so allow 1 h (was 30 min).
+        timeoutSeconds: 3600,
         models: [
           {
             id: "qwen3.5-4b",
@@ -96,7 +96,9 @@
       },
       // Telegram's /model picker shows only the local tiers.
       modelPolicy: { allow: ["llamacpp/*"] },
-      timeoutSeconds: 1800,
+      // whole-run limit. 30 min was hit on 2026-12-07 15:56 (Discord) while a hard-model
+      // brain build held the hard model; 1 h covers a long hard-model turn plus a wait.
+      timeoutSeconds: 3600,
       experimental: { localModelLean: true },
       // Long conversations (2026-12-07). Compaction summaries on the SSD-streamed hard model
       // timed out (no tokens while it reads a ~40k prompt), so OpenClaw fell back to dropping
@@ -163,6 +165,13 @@
         command: "C:/Users/nitin/AppData/Roaming/uv/tools/graphifyy/Scripts/python.exe",
         args: ["D:/PipoAI/apps/brain/agent/recall_server.py"],
         toolFilter: { include: ["recall"] },
+      },
+      // Gig finder (agents/openclaw/tools/gigs_server.py): find / details / save over job feeds and
+      // APIs that allow automated access (Freelancer RSS, HN, RemoteOK, WWR, Remotive, Jobicy,
+      // Himalayas). One line per gig instead of raw HTML pages; saves to D:\PipoAI\out\gigs\RESEARCH.md.
+      gigs: {
+        command: "C:/Users/nitin/AppData/Roaming/uv/tools/graphifyy/Scripts/python.exe",
+        args: ["D:/PipoAI/agents/openclaw/tools/gigs_server.py"],
       },
     },
   },

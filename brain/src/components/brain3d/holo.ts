@@ -195,10 +195,23 @@ export const setPaused = (v: boolean) => {
 };
 export const no = () => false;
 
+// Asked once per page load: browsers (phones especially) cap live WebGL contexts at ~8-16,
+// so a fresh test context on every mount used up the budget and the check started saying
+// "no WebGL" on a phone that drew the brain moments before. The test context is released
+// at once. Once WebGL has worked, it's "yes" for the rest of the visit.
+let webglOk: boolean | null = null;
 export function hasWebGL() {
+  if (webglOk) return true;
   try {
     const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    const gl = (c.getContext("webgl2") || c.getContext("webgl")) as WebGLRenderingContext | null;
+    if (gl) {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      webglOk = true;
+      return true;
+    }
+    // no context right now: only say "no WebGL" if the browser has no WebGL at all
+    return typeof WebGLRenderingContext !== "undefined" ? true : (webglOk = false);
   } catch {
     return false;
   }

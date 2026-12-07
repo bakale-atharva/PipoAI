@@ -1,6 +1,6 @@
 # PipoAI
 
-PipoAI is a workspace for running AI agents entirely on one consumer laptop (i5-11320H, 8 GB RAM, RTX 3050 4 GB, NVMe), with no cloud models.
+PipoAI is a workspace for running AI agents on one consumer laptop (i5-11320H, 8 GB RAM, RTX 3050 4 GB, NVMe): **local by default; public research and the brain build may use free APIs.** Memory, Networth.os data, and conversations never leave to public LLM APIs; max's own thinking stays on local Qwen.
 
 ## Workspace map
 
@@ -11,6 +11,7 @@ PipoAI/
   .env.example       # variable names, no values
   scripts/           # workspace-wide: start-all, stop-all, env.ps1 (.env.local loader)
   Pipopiler/         # inference engine: model router, three tiers, embeddings, prompt cache
+  gateway/           # LiteLLM free-API proxy (127.0.0.1:4000/v1) for public research & brain
   agents/            # one folder per agent framework
     openclaw/        # agent "max" (Telegram + Discord)
     hermes/          # learning engine: turns max's use into skills for max
@@ -35,6 +36,7 @@ PipoAI/
 | Folder | What it is | Status |
 |---|---|---|
 | [Pipopiler](Pipopiler/README.md) | Streams mixture-of-experts weights from the SSD, so ~30B models run on 8 GB RAM and 4 GB VRAM. Serves fast / code / hard tiers on `127.0.0.1:8080/v1` and embeddings on `:8081`. | running |
+| [gateway](gateway/litellm.config.yaml) | Local LiteLLM proxy on `127.0.0.1:4000/v1` pooling free LLM APIs (`free`, `free-small`, `nemotron`) with shuffle routing and 429 failover. | running |
 | [agents/openclaw](agents/openclaw/README.md) | OpenClaw agent `max`: local models only, memory search, web search (Parallel MCP), docs (Context7 MCP). | running |
 | [agents/hermes](agents/hermes/README.md) | Hermes Agent, the learning engine. Studies max's conversations nightly on the hard tier, writes skills, and publishes the ones you approve (Discord bot "Nous" or CLI) to max. | running |
 | [agents/mausbot](agents/mausbot/README.md) | Always-on agent. Dropped 2026-12-06: max does this work on a schedule. | dropped |

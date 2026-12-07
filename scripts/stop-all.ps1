@@ -16,4 +16,5 @@ if ($hermesHome -and (Test-Path (Join-Path $hermesHome 'bin\hermes.exe'))) {
     & (Join-Path $hermesHome 'bin\hermes.exe') gateway stop 2>&1 | Select-Object -Last 1 | ForEach-Object { Write-Host "Hermes gateway: $_" }
 }
 & (Join-Path $PSScriptRoot 'stop-pipopiler.ps1')
+& pwsh -NoProfile -File (Join-Path $root 'gateway\gateway.ps1') -Stop
 openclaw gateway stop --force   # plain "stop" refuses while the gateway is a login item

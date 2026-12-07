@@ -173,6 +173,9 @@
         command: "C:/Users/nitin/AppData/Roaming/uv/tools/graphifyy/Scripts/python.exe",
         args: ["D:/PipoAI/agents/openclaw/tools/gigs_server.py"],
       },
+      // Remote streamable-http MCP servers (networth, velo) are configured from .env.local via
+      // scripts/openclaw-mcp-secrets.ps1 into ~/.openclaw/.env + openclaw.json so URLs/tokens
+      // never enter the repo and openclaw-apply.ps1 still validates before keys are filled in.
     },
   },
 }

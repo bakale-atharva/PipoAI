@@ -41,6 +41,8 @@
         { source: "mcp", name: "gigs__find" },
         { source: "mcp", name: "gigs__details" },
         { source: "mcp", name: "gigs__save" },
+        // networth and velo read-only tools are added via `scripts/openclaw-mcp-secrets.ps1 -Probe`;
+        // write tools (recording trades/cash flows, launching Velo runs) remain deferred.
       ],
     },
   },

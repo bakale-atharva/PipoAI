@@ -43,6 +43,24 @@ Changes hot-reload. Restart the gateway (`openclaw gateway restart`) for channel
 - **Memory:** the `brain__recall` tool (local MCP server, `apps/brain/agent/recall_server.py`) searches all of max's memory in ~4 ms. It's always visible (`tools.toolSearch.exclude` in `trim.patch.json5`), costs +346 prompt tokens, and `AGENTS.md` says to check it first.
 - **Workspace rule** (in `~\.openclaw\workspace\AGENTS.md`): on `fast`, suggest `/model hard|code` for hard tasks. For versions and releases, use web search first, then Context7, and never invent versions or dates.
 
+## Long conversations and long answers
+
+Set up on 2026-12-07. Before this, max's compaction summaries ran on the SSD-streamed hard model and timed out, so old turns were dropped without a summary and long chats stalled.
+
+- **Compaction** (`agents.defaults.compaction` in `llamacpp.patch.json5`):
+  - The GPU `fast` model always writes the summary: `model`, `thinkingLevel: "off"`.
+  - `keepRecentTokens: 12000`.
+  - A memory flush saves lasting facts to `memory/YYYY-MM-DD.md` first.
+  - `notifyUser` posts "Compacting…".
+  - Test on 2026-12-07: `openclaw sessions compact <key>` took 66 s, 29,466 → 2,158 tokens.
+- **Pruning:** `contextPruning: cache-ttl, 5m` trims, then clears, old tool results once the prompt cache is cold.
+- **Daily reset:** `session.reset` daily at 04:00, after the 03:00 brain build. Yesterday stays reachable through `brain__recall`.
+- **Long answers:**
+  - The fast model's `maxTokens` is 8192. The hard model stays at 8192, because 56k + 8k fills its 64k window.
+  - `AGENTS.md` ("Long Answers and Long Tasks") tells max to send long answers in parts with the `message` tool (`final: false`). Each part is a fresh model call, so the total length isn't capped.
+- **Long-running tasks:** the same section says to use automations with `sessionTarget: "isolated"`. Each run starts fresh and appends to a workspace file.
+- **Tools:** lean mode removes `message` and `automations`. `tools.alsoAllow` in `trim.patch.json5` brings them back.
+
 ## Channels
 
 | Channel | Access |

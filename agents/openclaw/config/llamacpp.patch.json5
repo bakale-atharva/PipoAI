@@ -27,7 +27,10 @@
             // 2026-12-06: the fast model has 2 slots sharing one 64k KV pool (max = slot 0,
             // Hermes = slot 1), so max's budget is 44k, leaving ~20k for Hermes (was 56k).
             contextTokens: 44000,
-            maxTokens: 4096,
+            // 2026-12-07: 4096 -> 8192 so one long reply part is never cut off (44k + 8k
+            // still leaves ~13k of the shared pool for Hermes). Long answers are sent in
+            // parts anyway (workspace AGENTS.md, "Long answers").
+            maxTokens: 8192,
           },
           {
             id: "qwen3-coder-30b-a3b",
@@ -95,7 +98,29 @@
       modelPolicy: { allow: ["llamacpp/*"] },
       timeoutSeconds: 1800,
       experimental: { localModelLean: true },
+      // Long conversations (2026-12-07). Compaction summaries on the SSD-streamed hard model
+      // timed out (no tokens while it reads a ~40k prompt), so OpenClaw fell back to dropping
+      // old turns without a summary, or aborted. The GPU fast model now always summarizes.
+      compaction: {
+        model: "llamacpp/qwen3.5-4b",
+        thinkingLevel: "off",
+        timeoutSeconds: 180,
+        // default 20k is almost half of the fast model's 44k budget
+        keepRecentTokens: 12000,
+        // before compacting, a silent turn saves lasting facts to memory/YYYY-MM-DD.md
+        // (indexed by the brain build, found again with brain__recall)
+        memoryFlush: { enabled: true },
+        notifyUser: true,
+      },
+      // Old tool results (web search, fetch pages) are trimmed, then cleared, once the
+      // prompt cache has gone cold. Session history on disk is unchanged.
+      contextPruning: { mode: "cache-ttl", ttl: "5m" },
     },
+  },
+  // A fresh conversation every day at 04:00, after the 03:00 brain build has indexed
+  // yesterday's memory files. /new still works any time.
+  session: {
+    reset: { mode: "daily", atHour: 4 },
   },
   // Memory search: nomic-embed-text-v1.5 on Pipopiler's CPU-only embeddings server
   // (:8081, ~0.35 GB RAM) instead of LM Studio (~2.4 GB).

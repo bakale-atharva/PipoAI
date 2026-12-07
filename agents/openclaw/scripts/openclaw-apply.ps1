@@ -20,7 +20,7 @@ if ($LASTEXITCODE) { throw 'llamacpp patch failed' }
 if (-not $NoTrim) {
     # replace (not merge) the list values so re-runs stay exact
     openclaw config patch --file (Join-Path $dir 'trim.patch.json5') `
-        --replace-path tools.deny --replace-path agents.defaults.skills @extra
+        --replace-path tools.deny --replace-path tools.alsoAllow --replace-path agents.defaults.skills @extra
     if ($LASTEXITCODE) { throw 'trim patch failed' }
     # the trim list replaced the allowlist; add back the skills Hermes published (step 4)
     . (Join-Path $PSScriptRoot 'max-skills.ps1')

@@ -34,7 +34,12 @@ $proxyPort = 8082
 $base = "http://$($Pipo.Host):$($Pipo.Port)"
 
 $lock = Join-Path $brain 'build.lock'
-if ((Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalHours -lt 6) { Write-Host 'another brain build is running'; exit 0 }
+if ((Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalHours -lt 6) {
+    # a build that died leaves its lock behind; only a live owner blocks this run
+    $owner = Get-Content $lock -EA 0
+    if ($owner -match '^\d+$' -and (Get-Process -Id ([int]$owner) -EA 0)) { Write-Host 'another brain build is running'; exit 0 }
+    Write-Host "removing stale lock (pid $owner is gone)"
+}
 Set-Content $lock $PID
 $proxy = $null; $backup = "$graph.prev"; $ok = $false
 try {

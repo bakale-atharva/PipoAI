@@ -26,7 +26,8 @@ from datetime import datetime
 from pathlib import Path
 
 HOME = Path.home()
-WS = HOME / ".openclaw" / "workspace"
+# Source directories for building the vault
+WS = HOME / ".openclaw" / "workspace"  # OpenClaw workspace with AGENTS.md, USER.md, SOUL.md
 HERMES = Path(os.environ.get("HERMES_HOME") or (HOME / ".hermes"))
 
 # Same rule as hermes-publish.ps1 (key = value with a long value), plus common token shapes.

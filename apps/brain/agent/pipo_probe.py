@@ -1169,6 +1169,16 @@ def run_daemon():
     mutex = k32.CreateMutexW(None, False, "Local\\PipoProbe")
     if ctypes.get_last_error() == 183:          # ERROR_ALREADY_EXISTS
         return
+    # it runs hidden, so stderr goes nowhere: record native crashes and Python errors in a file,
+    # and note a normal exit, so a probe that stops always says why
+    import atexit
+    import faulthandler
+    STATE.mkdir(parents=True, exist_ok=True)
+    crash = open(STATE / "probe-crash.log", "a", encoding="utf-8")
+    faulthandler.enable(crash)
+    sys.excepthook = lambda t, e, tb: log(f"crashed: {t.__name__}: {e}")
+    threading.excepthook = lambda a: log(f"thread {a.thread.name if a.thread else '?'} crashed: {a.exc_type.__name__}: {a.exc_value}")
+    atexit.register(lambda: log("exiting normally"))
     keys = [os.environ.get(k) for k in ("PUSHER_APP_ID", "PUSHER_KEY", "PUSHER_SECRET", "PUSHER_CLUSTER")]
     if not all(keys):
         log("no PUSHER_* keys in the environment; nothing to publish, exiting")

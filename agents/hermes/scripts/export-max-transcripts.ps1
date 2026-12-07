@@ -13,7 +13,8 @@ param(
     [int]$MaxTotalChars = 60000,
     # Session keys to leave out. "explicit" sessions come from `openclaw agent --session-id`
     # (benchmarks and smoke tests in the Pipopiler experiments), not real use.
-    [string]$ExcludeKey = ':explicit:|:diag-',
+    # (and the long-context compaction test of 2026-12-07)
+    [string]$ExcludeKey = ':explicit:|:diag-|:longctx-test',
     [switch]$All,      # ignore the saved state and re-export the whole window
     [switch]$DryRun
 )

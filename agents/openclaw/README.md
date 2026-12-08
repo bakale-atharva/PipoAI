@@ -1,6 +1,6 @@
 # OpenClaw agent "max"
 
-[OpenClaw](https://docs.openclaw.ai) 2026.12.1 runs the agent `max`, reachable on Telegram (`@MaxMakesMoneyBot`) and Discord (`@Max`). All its models are local, served by [Pipopiler](../../Pipopiler/README.md). OpenClaw's own state lives in `~\.openclaw` and is **never committed** (it holds the gateway token and channel secrets). This folder holds only the patches and scripts that configure it.
+[OpenClaw](https://docs.openclaw.ai) 2026.12.1 runs the agent `max`, reachable on Telegram (`@MaxMakesMoneyBot`) and Discord (`@Max`). New sessions default to `gateway/nemotron` (NVIDIA Nemotron 3.5 Lightning 30B via the local LiteLLM gateway on `127.0.0.1:4000`), while local Qwen tiers remain available via `/model fast|code|hard` on [Pipopiler](../../Pipopiler/README.md). OpenClaw's own state lives in `~\.openclaw` and is **never committed** (it holds the gateway token and channel secrets). This folder holds only the patches and scripts that configure it.
 
 ## Layout
 
@@ -26,13 +26,14 @@ Changes hot-reload. Restart the gateway (`openclaw gateway restart`) for channel
 
 | Telegram/Discord command | Model | Typical reply |
 |---|---|---|
-| `/model fast` (default) | Qwen3.5-4B, on GPU | seconds (16 s cold "pong", 6 s tool call) |
+| `/model nvidia` (default on `/new`) | NVIDIA Nemotron 3.5 Lightning 30B (via `127.0.0.1:4000`) | seconds |
+| `/model fast` | Qwen3.5-4B, on GPU | seconds (16 s cold "pong", 6 s tool call) |
 | `/model code` | Qwen3-Coder-30B-A3B, SSD-streamed | ~2 min |
 | `/model hard` | Qwen3.6-35B-A3B, SSD-streamed, thinking | ~5 min (`/think low` ≈ 520 s on a short question) |
 
 - **Sampling** follows each vendor's recommendation; llama.cpp's defaults are generic.
 - **Switching models** costs one model load: ~8 s for fast, ~26–60 s for the big ones.
-- **`modelPolicy.allow: ["llamacpp/*"]`** keeps the chat model picker to local tiers only.
+- **`modelPolicy.allow: ["gateway/nemotron", "llamacpp/*"]`** keeps `/model` limited to the NVIDIA gateway default plus local tiers.
 - **Lean mode** (`experimental.localModelLean`) runs deferred tools through `dispatch_action`, so that tool must **not** be denied.
 
 ## Grounding

@@ -1,6 +1,6 @@
 # PipoAI
 
-PipoAI is a workspace for running AI agents on one consumer laptop (i5-11320H, 8 GB RAM, RTX 3050 4 GB, NVMe): **local by default; public research and the brain build may use free APIs.** Memory, Networth.os data, and conversations never leave to public LLM APIs; max's own thinking stays on local Qwen.
+PipoAI is a workspace for running AI agents on one consumer laptop (i5-11320H, 8 GB RAM, RTX 3050 4 GB, NVMe): **local models (`fast`/`code`/`hard`) run on Pipopiler, while `max`'s default session model (`gateway/nemotron`, NVIDIA Nemotron 3.5 Lightning 30B), public research, and Nemotron brain builds route through the local LiteLLM gateway (`127.0.0.1:4000`).** Switch `max` to strictly local anytime via `/model fast|code|hard`; `research__fanout` still refuses private data.
 
 ## Workspace map
 

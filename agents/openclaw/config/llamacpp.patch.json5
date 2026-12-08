@@ -8,6 +8,25 @@
 {
   models: {
     providers: {
+      gateway: {
+        baseUrl: "http://127.0.0.1:4000/v1",
+        api: "openai-completions",
+        apiKey: "${GATEWAY_MASTER_KEY}",
+        timeoutSeconds: 120,
+        models: [
+          {
+            id: "nemotron",
+            name: "NVIDIA Nemotron 3.5 Lightning 30B (gateway)",
+            reasoning: true,
+            input: ["text"],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            compat: { supportsTools: true },
+            contextWindow: 131072,
+            contextTokens: 100000,
+            maxTokens: 8192,
+          },
+        ],
+      },
       llamacpp: {
         baseUrl: "http://127.0.0.1:8080/v1",
         api: "openai-completions",
@@ -62,10 +81,14 @@
   },
   agents: {
     defaults: {
-      model: "llamacpp/qwen3.5-4b",
+      model: "gateway/nemotron",
       // Sampling per the model vendors' recommendations (llama.cpp's own defaults
       // are generic: temp 0.8, top_k 40, min_p 0.05).
       models: {
+        "gateway/nemotron": {
+          alias: "nvidia",
+          agentRuntime: { id: "openclaw" },
+        },
         "llamacpp/qwen3.5-4b": {
           alias: "fast",
           agentRuntime: { id: "openclaw" },
@@ -94,8 +117,8 @@
           },
         },
       },
-      // Telegram's /model picker shows only the local tiers.
-      modelPolicy: { allow: ["llamacpp/*"] },
+      // Telegram's /model picker shows the default NVIDIA gateway model plus local tiers.
+      modelPolicy: { allow: ["gateway/nemotron", "llamacpp/*"] },
       // whole-run limit. 30 min was hit on 2026-12-07 15:56 (Discord) while a hard-model
       // brain build held the hard model; 1 h covers a long hard-model turn plus a wait.
       timeoutSeconds: 3600,

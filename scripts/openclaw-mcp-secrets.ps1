@@ -90,10 +90,14 @@ if ($DryRun) {
     exit 0
 }
 
-# Optionally probe live servers and expose read-only tools in tools.toolSearch.exclude
-# while keeping write tools deferred.
+# Optionally probe live servers and expose a concise read-only starter set in tools.toolSearch.exclude
+# while keeping write tools (and bulk tools) deferred to protect the local prompt budget.
 if ($Probe) {
-    $writeVerbs = '^(create|add|record|write|update|edit|delete|remove|launch|run|start|stop|trigger|execute|post|put|patch|set|submit|cancel|close)_'
+    $writeVerbs = '(?:^|__)(create|add|record|write|update|edit|delete|remove|launch|run|start|stop|trigger|execute|post|put|patch|set|submit|cancel|close|archive|unarchive|assign|revoke|move|enable|disable|import|backfill|calibrate|calculate|refresh|reorder)_'
+    $preferredReadOnly = @{
+        networth = @('networth__get_net_worth', 'networth__list_accounts', 'networth__list_holdings', 'networth__list_transactions')
+        velo     = @('velo__my_issues', 'velo__search_issues', 'velo__list_projects', 'velo__get_issue')
+    }
     $readOnlyTools = [System.Collections.Generic.List[string]]::new()
     foreach ($name in $serverPatches.Keys) {
         $raw = openclaw mcp probe $name --json 2>$null | Out-String
@@ -103,12 +107,16 @@ if ($Probe) {
         }
         try {
             $info = $raw | ConvertFrom-Json
+            $discovered = [System.Collections.Generic.List[string]]::new()
             foreach ($t in @($info.tools)) {
-                $tName = $t.name
+                $tName = if ($t -is [string]) { $t } else { $t.name }
                 if (-not $tName) { continue }
-                $isRead = ($t.annotations -and $t.annotations.readOnlyHint -eq $true) -or ($tName -notmatch $writeVerbs)
-                if ($isRead) { $readOnlyTools.Add("${name}__$tName") }
+                if ($tName -notmatch "${name}__") { $tName = "${name}__$tName" }
+                if ($tName -notmatch $writeVerbs) { $discovered.Add($tName) }
             }
+            $preferred = @($preferredReadOnly[$name] | Where-Object { $_ -in $discovered })
+            $chosen = if ($preferred.Count) { $preferred } else { @($discovered | Select-Object -First 4) }
+            foreach ($c in $chosen) { $readOnlyTools.Add($c) }
         } catch {
             Write-Warning "could not parse probe output for $name"
         }

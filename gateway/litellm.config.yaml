@@ -8,8 +8,8 @@ model_list:
   - model_name: free
     litellm_params:
       model: openai/auto
-      api_base: os.environ/FREELLMAPI_BASE_URL
-      api_key: os.environ/FREELLMAPI_API_KEY
+      api_base: os.environ/FREELLM_API_URL
+      api_key: os.environ/FREELLM_API_KEY
       rpm: 30
 
   - model_name: free
@@ -41,8 +41,8 @@ model_list:
   - model_name: free-small
     litellm_params:
       model: openai/auto
-      api_base: os.environ/FREELLMAPI_BASE_URL
-      api_key: os.environ/FREELLMAPI_API_KEY
+      api_base: os.environ/FREELLM_API_URL
+      api_key: os.environ/FREELLM_API_KEY
       rpm: 30
       order: 1
 

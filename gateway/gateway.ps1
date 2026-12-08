@@ -39,12 +39,18 @@ New-Item -ItemType Directory -Force $logsDir | Out-Null
 # Load keys from .env.local without printing any secret values.
 . (Join-Path $repo 'scripts\env.ps1')
 $vars = try { Read-PipoEnv } catch { @{} }
-foreach ($k in 'FREELLMAPI_API_KEY', 'FREELLMAPI_BASE_URL', 'OPENROUTER_API_KEY', 'GROQ_API_KEY', 'GEMINI_API_KEY', 'NVIDIA_API_KEY') {
+foreach ($k in 'FREELLM_API_KEY', 'FREELLM_API_URL', 'OPENROUTER_API_KEY', 'GROQ_API_KEY', 'GEMINI_API_KEY', 'NVIDIA_API_KEY') {
     $val = $vars[$k]
     if ($val) { Set-Item "env:$k" $val } else { Remove-Item "env:$k" -EA 0 }
 }
-if ($env:FREELLMAPI_API_KEY -and -not $env:FREELLMAPI_BASE_URL) {
-    $env:FREELLMAPI_BASE_URL = 'http://127.0.0.1:3001/v1'
+# Support alternate names if someone wrote FREELLMAPI_* instead of FREELLM_*
+if (-not $env:FREELLM_API_KEY -and $vars['FREELLMAPI_API_KEY']) { $env:FREELLM_API_KEY = $vars['FREELLMAPI_API_KEY'] }
+if (-not $env:FREELLM_API_URL -and $vars['FREELLMAPI_BASE_URL']) { $env:FREELLM_API_URL = $vars['FREELLMAPI_BASE_URL'] }
+if ($env:FREELLM_API_KEY -and -not $env:FREELLM_API_URL) {
+    $env:FREELLM_API_URL = 'http://127.0.0.1:3001/v1'
+}
+if ($env:FREELLM_API_URL -and $env:FREELLM_API_URL -notmatch '/v1/?$') {
+    $env:FREELLM_API_URL = $env:FREELLM_API_URL.TrimEnd('/') + '/v1'
 }
 
 # Local loopback-only master key: GATEWAY_MASTER_KEY in .env.local, or ~/.pipoai-brain/gateway.key.

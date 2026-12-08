@@ -75,6 +75,40 @@ model_list:
       rpm: 30
       order: 4
 
+  # --- "browser" group: drives browser-use (web__read fallback, web__do). The shuffled "free" pool
+  # timed out on browser-use's ~20 s per-request limit (2026-12-08), Nemotron finished, so it goes
+  # first (thinking off: fewer tokens per step); the others only when it fails or is cooling down.
+  - model_name: browser
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
+      api_key: os.environ/NVIDIA_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      extra_body: { chat_template_kwargs: { enable_thinking: false } }
+      rpm: 30
+      order: 1
+
+  - model_name: browser
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 25
+      order: 2
+
+  - model_name: browser
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 15
+      order: 2
+
+  - model_name: browser
+    litellm_params:
+      model: openai/auto
+      api_base: os.environ/FREELLM_API_URL
+      api_key: os.environ/FREELLM_API_KEY
+      rpm: 30
+      order: 3
+
   # --- "nemotron" group: NVIDIA API only (exact model id resolved at start/build time) ---
   - model_name: nemotron
     litellm_params:

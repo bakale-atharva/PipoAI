@@ -74,6 +74,9 @@ class Proxy(BaseHTTPRequestHandler):
                     slot = self.slot
                 else:
                     req["model"] = req.get("model") or "nemotron"
+                    # Nemotron 3.5 thinks by default: ~90% of its output went to reasoning, every
+                    # extraction hit the output cap and came back hollow (2026-12-08 build: 0 nodes).
+                    req.setdefault("chat_template_kwargs", {})["enable_thinking"] = False
                     slot = "gw"
                 model = req.get("model", "-")
                 body = json.dumps(req).encode()

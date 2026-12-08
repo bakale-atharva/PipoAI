@@ -81,7 +81,9 @@
   },
   agents: {
     defaults: {
-      model: "gateway/nemotron",
+      // Nemotron via the local gateway; when the gateway is down or NVIDIA is out of quota,
+      // OpenClaw falls back to the local fast model instead of failing the turn.
+      model: { primary: "gateway/nemotron", fallbacks: ["llamacpp/qwen3.5-4b"] },
       // Sampling per the model vendors' recommendations (llama.cpp's own defaults
       // are generic: temp 0.8, top_k 40, min_p 0.05).
       models: {

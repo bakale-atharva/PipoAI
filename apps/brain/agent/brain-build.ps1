@@ -16,7 +16,8 @@
 # Output: ~\.pipoai-brain\graphify-out\graph.json, reports in ~\.pipoai-brain\reports.
 param(
     [ValidateSet('fast', 'hard', 'nemotron')][string]$Tier = 'fast',
-    [ValidateSet('', 'fast', 'hard')][string]$FallbackTier = '',
+    # 'none': a failed Nemotron build just fails (keeps the previous graph), no local rebuild
+    [ValidateSet('', 'fast', 'hard', 'none')][string]$FallbackTier = '',
     [switch]$Full,
     [int]$BudgetMin = 0,
     [switch]$Force
@@ -50,6 +51,7 @@ if ($Tier -eq 'nemotron') {
     }
     if (-not $hasNvidia -or -not ($gwModels -contains 'nemotron')) {
         $why = if (-not $hasNvidia) { 'NVIDIA_API_KEY is unset' } else { 'gateway 127.0.0.1:4000 nemotron model unavailable' }
+        if ($fb -eq 'none') { Write-Report "nemotron unavailable ($why); no fallback (-FallbackTier none)"; exit 1 }
         Write-Report "nemotron unavailable ($why); falling back to local -Tier $fb"
         $fbArgs = @('-NoProfile', '-File', $PSCommandPath, '-Tier', $fb)
         if ($Full) { $fbArgs += '-Full' }
@@ -67,7 +69,8 @@ $upstream = if ($isNemotron) { 'gateway' } else { 'pipopiler' }
 $expectedUpstream = if ($isNemotron) { '127.0.0.1:4000' } else { '127.0.0.1:8080' }
 if (-not $BudgetMin) { $BudgetMin = if ($Tier -eq 'hard') { 240 } else { 60 } }
 # per-chunk input cap: Nemotron has large context; fast slot 1 shares 64k with max (~44k), hard has 64k alone
-$chunk = if ($isNemotron) { 48000 } elseif ($Tier -eq 'fast') { 12000 } else { 24000 }
+# Nemotron at 48k: one 142 KB call that silently skipped a file, so Graphify refused the smaller graph (2026-12-08)
+$chunk = if ($isNemotron) { 16000 } elseif ($Tier -eq 'fast') { 12000 } else { 24000 }
 $concurrency = if ($isNemotron) { '2' } else { '1' }
 $python = (Get-Command python).Source
 $proxyPort = 8082
@@ -171,6 +174,7 @@ try {
 if (-not $ok) {
     if ($isNemotron) {
         $fb = if ($FallbackTier) { $FallbackTier } elseif ($Full) { 'hard' } else { 'fast' }
+        if ($fb -eq 'none') { Write-Report 'nemotron build failed; no fallback (-FallbackTier none)'; exit 1 }
         Write-Report "nemotron build failed; falling back to local -Tier $fb"
         $fbArgs = @('-NoProfile', '-File', $PSCommandPath, '-Tier', $fb)
         if ($Full) { $fbArgs += '-Full' }

@@ -30,6 +30,23 @@ from typing import Any
 
 from classifier import classify_route, cosine, embed_texts, record_outcome
 
+# Same privacy guard as research__fanout (stdlib only, no MCP import at module level): a goal or task
+# goes to the free-API gateway, so private details (amounts, emails, account numbers, paths, denylist
+# names) are refused here too. The URL itself is not checked: page and issue IDs look like account numbers.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from research_server import check_privacy, log_refusal  # noqa: E402
+
+
+def privacy_refusal(text: str) -> str | None:
+    if not (text or "").strip():
+        return None
+    reason = check_privacy(text)
+    if reason:
+        log_refusal(f"web:{reason}", 0)
+        return (f"refused ({reason}): web goals and tasks go to free APIs, so they must not contain "
+                "private details. Rephrase without them.")
+    return None
+
 REPO = Path(r"D:\PipoAI")
 ENV_LOCAL = REPO / ".env.local"
 GATEWAY_KEY_FILE = Path.home() / ".pipoai-brain" / "gateway.key"
@@ -239,8 +256,11 @@ async def run_browser_use(task_prompt: str, goal_for_filter: str, gateway_key: s
 
     from browser_use import Agent, Browser, ChatOpenAI
 
-    llm = ChatOpenAI(model="free", base_url=GATEWAY_URL, api_key=gateway_key, temperature=0.1)
-    browser = Browser(kind="chromium", headless=True, local=True, captcha_solver=False)
+    # "browser" group: Nemotron first (thinking off), other free models as fallback (gateway/litellm.config.yaml)
+    llm = ChatOpenAI(model="browser", base_url=GATEWAY_URL, api_key=gateway_key, temperature=0.1)
+    # browser-use 1.0: name the browser once ("chromium" already means local); local=True too raises ValueError
+    # (no captcha_solver= either: only the cloud browser has one, and a local one never solves CAPTCHAs)
+    browser = Browser("chromium", headless=True)
     extra_sys = (
         "You are assisting with a bounded web extraction/interaction task. "
         "NEVER attempt to solve, click, or bypass a CAPTCHA, Turnstile, or 'verify you are human' gate; "
@@ -267,6 +287,9 @@ async def run_browser_use(task_prompt: str, goal_for_filter: str, gateway_key: s
 
 def read_page(url: str, goal: str = "") -> dict[str, Any]:
     """Read a web page via classifier (scrape -> Firecrawl, fallback/interactive -> browser-use)."""
+    refused = privacy_refusal(goal)
+    if refused:
+        return {"ok": False, "route": "-", "reason": "privacy", "url": url, "error": refused}
     env_vars = load_env_local()
     fc_key = get_key("FIRECRAWL_API_KEY", env_vars)
     gw_key = get_gateway_key(env_vars)
@@ -302,6 +325,9 @@ def read_page(url: str, goal: str = "") -> dict[str, Any]:
 
 def do_task(task: str, start_url: str) -> dict[str, Any]:
     """Perform an interactive web task using browser-use (no bot-detection evasion)."""
+    refused = privacy_refusal(task)
+    if refused:
+        return {"ok": False, "url": start_url, "error": refused}
     env_vars = load_env_local()
     gw_key = get_gateway_key(env_vars)
     blocked, msg = check_page_for_captcha(start_url)

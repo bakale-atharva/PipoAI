@@ -45,7 +45,12 @@ PRIVACY_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("email address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
     ("file path", re.compile(r"(?:[A-Za-z]:\\[^\s]+|(?:^|\s)(?:~[\\/]|/(?:Users|home|etc|var|tmp|mnt|opt)/)[^\s]+)")),
     ("currency amount", re.compile(
-        r"(?:[\$\u20b9\u20ac\u00a3]\s*\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s*(?:INR|USD|EUR|GBP|Rs\.?|rupees?|dollars?|lakhs?|crores?)\b)",
+        # symbol or unit before the number ("$5", "Rs 5,00,000", "INR 500"), unit after it ("500 rupees"),
+        # or Indian digit grouping on its own ("5,00,000")
+        r"(?:[\$\u20b9\u20ac\u00a3]\s*\d[\d,]*(?:\.\d+)?"
+        r"|\b(?:INR|USD|EUR|GBP|Rs\.?)\s*\d[\d,]*(?:\.\d+)?"
+        r"|\b\d[\d,]*(?:\.\d+)?\s*(?:INR|USD|EUR|GBP|Rs\.?|rupees?|dollars?|lakhs?|crores?|k\b|L\b)"
+        r"|\b\d{1,2}(?:,\d{2})+,\d{3}\b)",
         re.IGNORECASE,
     )),
     ("phone or account number", re.compile(

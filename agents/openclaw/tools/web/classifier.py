@@ -11,7 +11,9 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 WEB_DIR = Path(__file__).resolve().parent
-EXAMPLES_FILE = WEB_DIR / "route_examples.jsonl"
+EXAMPLES_FILE = WEB_DIR / "route_examples.jsonl"   # hand-written seed examples (committed)
+# What the router learns from real use: max's goals and tasks, so it stays out of git (.gitignore)
+LEARNED_FILE = WEB_DIR / "route_learned.jsonl"
 EMBED_CACHE_FILE = WEB_DIR / ".embed_cache.json"
 EMBED_URL = os.environ.get("PIPO_EMBED_URL", "http://127.0.0.1:8081/v1/embeddings")
 EMBED_MODEL = "nomic-embed-text-v1.5"
@@ -76,10 +78,16 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 
 def _load_examples() -> list[dict]:
-    if not EXAMPLES_FILE.exists():
-        return []
     out = []
-    for line in EXAMPLES_FILE.read_text(encoding="utf-8", errors="replace").splitlines():
+    for path in (EXAMPLES_FILE, LEARNED_FILE):
+        if path.exists():
+            out.extend(_read_examples(path))
+    return out
+
+
+def _read_examples(path: Path) -> list[dict]:
+    out = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         line = line.strip()
         if not line:
             continue
@@ -182,5 +190,5 @@ def record_outcome(url: str, goal_or_task: str, route: str, source: str = "fallb
     if any(ex["text"] == entry_text and ex["route"] == route for ex in existing):
         return
     rec = {"text": entry_text, "route": route, "source": source}
-    with open(EXAMPLES_FILE, "a", encoding="utf-8") as f:
+    with open(LEARNED_FILE, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")

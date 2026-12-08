@@ -25,6 +25,45 @@
             contextTokens: 100000,
             maxTokens: 8192,
           },
+          // Same model as "nemotron" with thinking off (the gateway sets enable_thinking: false):
+          // 0.4 s / 3 tokens for "pong" against 134 tokens with thinking on.
+          {
+            id: "nvidia-lightning",
+            name: "NVIDIA Nemotron 3.5 Lightning 30B, no thinking (gateway)",
+            reasoning: false,
+            input: ["text"],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            compat: { supportsTools: true },
+            contextWindow: 131072,
+            contextTokens: 100000,
+            maxTokens: 8192,
+          },
+          // NVIDIA's small fast model. Its context size isn't published in /v1/models, so the
+          // budget is kept at 32k until measured.
+          {
+            id: "nvidia-bolt",
+            name: "NVIDIA Nemotron 3.5 Bolt E4B (gateway)",
+            reasoning: false,
+            input: ["text"],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            compat: { supportsTools: true },
+            contextWindow: 32768,
+            contextTokens: 28000,
+            maxTokens: 4096,
+          },
+          // Your FreeLLM router ("auto": it picks the backend per request). Backends differ in
+          // context size, so the budget assumes the smallest likely one (32k).
+          {
+            id: "freellm",
+            name: "FreeLLM router, auto (gateway)",
+            reasoning: false,
+            input: ["text"],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            compat: { supportsTools: true },
+            contextWindow: 32768,
+            contextTokens: 28000,
+            maxTokens: 4096,
+          },
         ],
       },
       llamacpp: {
@@ -91,6 +130,18 @@
           alias: "nvidia",
           agentRuntime: { id: "openclaw" },
         },
+        "gateway/nvidia-lightning": {
+          alias: "lightning",
+          agentRuntime: { id: "openclaw" },
+        },
+        "gateway/nvidia-bolt": {
+          alias: "bolt",
+          agentRuntime: { id: "openclaw" },
+        },
+        "gateway/freellm": {
+          alias: "freellm",
+          agentRuntime: { id: "openclaw" },
+        },
         "llamacpp/qwen3.5-4b": {
           alias: "fast",
           agentRuntime: { id: "openclaw" },
@@ -120,7 +171,8 @@
         },
       },
       // Telegram's /model picker shows the default NVIDIA gateway model plus local tiers.
-      modelPolicy: { allow: ["gateway/nemotron", "llamacpp/*"] },
+      // /model picker: NVIDIA (nvidia, lightning, bolt), FreeLLM router (freellm) and the local tiers.
+      modelPolicy: { allow: ["gateway/*", "llamacpp/*"] },
       // whole-run limit. 30 min was hit on 2026-12-07 15:56 (Discord) while a hard-model
       // brain build held the hard model; 1 h covers a long hard-model turn plus a wait.
       timeoutSeconds: 3600,

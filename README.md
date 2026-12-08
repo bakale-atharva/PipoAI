@@ -36,7 +36,7 @@ PipoAI/
 | Folder | What it is | Status |
 |---|---|---|
 | [Pipopiler](Pipopiler/README.md) | Streams mixture-of-experts weights from the SSD, so ~30B models run on 8 GB RAM and 4 GB VRAM. Serves fast / code / hard tiers on `127.0.0.1:8080/v1` and embeddings on `:8081`. | running |
-| [gateway](gateway/litellm.config.yaml) | Local LiteLLM proxy on `127.0.0.1:4000/v1` pooling free LLM APIs (`free`, `free-small`, `browser`, `nemotron`) with shuffle routing and 429 failover. | running |
+| [gateway](gateway/litellm.config.yaml) | Local LiteLLM proxy on `127.0.0.1:4000/v1` pooling free LLM APIs (`free`, `free-small`, `browser`, `nemotron`, plus `/model` choices `nvidia-lightning`, `nvidia-bolt`, `freellm`) with shuffle routing and 429 failover. | running |
 | [agents/openclaw](agents/openclaw/README.md) | OpenClaw agent `max`: local models only, memory search, web search (Parallel MCP), docs (Context7 MCP). | running |
 | [agents/hermes](agents/hermes/README.md) | Hermes Agent, the learning engine. Studies max's conversations nightly on the hard tier, writes skills, and publishes the ones you approve (Discord bot "Nous" or CLI) to max. | running |
 | [agents/mausbot](agents/mausbot/README.md) | Always-on agent. Dropped 2026-12-06: max does this work on a schedule. | dropped |

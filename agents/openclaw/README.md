@@ -27,13 +27,16 @@ Changes hot-reload. Restart the gateway (`openclaw gateway restart`) for channel
 | Telegram/Discord command | Model | Typical reply |
 |---|---|---|
 | `/model nvidia` (default on `/new`) | NVIDIA Nemotron 3.5 Lightning 30B (via `127.0.0.1:4000`) | seconds |
+| `/model lightning` | Same Nemotron 3.5 Lightning, thinking off (gateway group `nvidia-lightning`) | seconds (0.4 s raw "pong") |
+| `/model bolt` | NVIDIA Nemotron 3.5 Bolt E4B, small and fast (`nvidia-bolt`, 28k budget until measured) | seconds |
+| `/model freellm` | Your FreeLLM router, `auto` (`freellm`, 28k budget: its backends vary) | seconds |
 | `/model fast` | Qwen3.5-4B, on GPU | seconds (16 s cold "pong", 6 s tool call) |
 | `/model code` | Qwen3-Coder-30B-A3B, SSD-streamed | ~2 min |
 | `/model hard` | Qwen3.6-35B-A3B, SSD-streamed, thinking | ~5 min (`/think low` ≈ 520 s on a short question) |
 
 - **Sampling** follows each vendor's recommendation; llama.cpp's defaults are generic.
 - **Switching models** costs one model load: ~8 s for fast, ~26–60 s for the big ones.
-- **`modelPolicy.allow: ["gateway/nemotron", "llamacpp/*"]`** keeps `/model` limited to the NVIDIA gateway default plus local tiers.
+- **`modelPolicy.allow: ["gateway/*", "llamacpp/*"]`** keeps `/model` to the gateway models (NVIDIA and FreeLLM) plus the local tiers.
 - **Lean mode** (`experimental.localModelLean`) runs deferred tools through `dispatch_action`, so that tool must **not** be denied.
 
 ## Grounding

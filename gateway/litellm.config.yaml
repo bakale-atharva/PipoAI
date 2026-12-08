@@ -7,6 +7,13 @@ model_list:
   # --- "free" group: pooled public research & browser-use driving (shuffled + failover) ---
   - model_name: free
     litellm_params:
+      model: openai/auto
+      api_base: os.environ/FREELLMAPI_BASE_URL
+      api_key: os.environ/FREELLMAPI_API_KEY
+      rpm: 30
+
+  - model_name: free
+    litellm_params:
       model: groq/llama-3.3-70b-versatile
       api_key: os.environ/GROQ_API_KEY
       rpm: 25
@@ -30,13 +37,21 @@ model_list:
       api_base: https://integrate.api.nvidia.com/v1
       rpm: 30
 
-  # --- "free-small" group: fastest small models (Groq first) for summaries & element picking ---
+  # --- "free-small" group: fastest small models for summaries & element picking ---
+  - model_name: free-small
+    litellm_params:
+      model: openai/auto
+      api_base: os.environ/FREELLMAPI_BASE_URL
+      api_key: os.environ/FREELLMAPI_API_KEY
+      rpm: 30
+      order: 1
+
   - model_name: free-small
     litellm_params:
       model: groq/llama-3.1-8b-instant
       api_key: os.environ/GROQ_API_KEY
       rpm: 28
-      order: 1
+      order: 2
 
   - model_name: free-small
     litellm_params:

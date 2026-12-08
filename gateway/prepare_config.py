@@ -67,11 +67,16 @@ def build_runtime_config(src: Path, dst: Path, skip_nvidia_probe: bool = False) 
 
     for entry in models:
         params = entry.get("litellm_params") or {}
-        key_ref = str(params.get("api_key", ""))
-        if key_ref.startswith("os.environ/"):
-            env_name = key_ref.split("/", 1)[1]
-            if not os.environ.get(env_name, "").strip():
-                continue
+        missing_env = False
+        for field in ("api_key", "api_base"):
+            ref = str(params.get(field, ""))
+            if ref.startswith("os.environ/"):
+                env_name = ref.split("/", 1)[1]
+                if not os.environ.get(env_name, "").strip():
+                    missing_env = True
+                    break
+        if missing_env:
+            continue
         if entry.get("model_name") == "nemotron" and nvidia_key:
             if picked_nemotron is None:
                 picked_nemotron = params.get("model") if skip_nvidia_probe else pick_nemotron_model(nvidia_key, params.get("model", ""))

@@ -88,7 +88,7 @@ $runtimeCfg = if ($Config) {
     (Resolve-Path $Config).Path
 } else {
     $dst = Join-Path $logsDir 'litellm.runtime.yaml'
-    & $venvPy (Join-Path $gwDir 'prepare_config.py') --src (Join-Path $gwDir 'litellm.config.yaml') --dst $dst
+    & $venvPy (Join-Path $gwDir 'prepare_config.py') --src (Join-Path $gwDir 'litellm.config.yaml') --dst $dst | Out-Host
     if ($LASTEXITCODE -eq 2) {
         Write-Host 'gateway: no free-API keys set in .env.local; skipped'
         exit 0

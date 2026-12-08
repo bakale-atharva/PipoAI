@@ -43,15 +43,10 @@ if ($Tier -eq 'nemotron') {
     $hasNvidia = [bool]($env:NVIDIA_API_KEY -or $envVars['NVIDIA_API_KEY'])
     $gwModels = $null
     if ($hasNvidia) {
-        $gwModels = try {
-            (Invoke-RestMethod 'http://127.0.0.1:4000/v1/models' -TimeoutSec 3).data.id
-        } catch {
-            $keyFile = Join-Path $brain 'gateway.key'
-            $gk = if ($env:GATEWAY_MASTER_KEY) { $env:GATEWAY_MASTER_KEY } elseif ($envVars['GATEWAY_MASTER_KEY']) { $envVars['GATEWAY_MASTER_KEY'] } elseif (Test-Path $keyFile) { (Get-Content $keyFile -Raw).Trim() } else { '' }
-            if ($gk) {
-                try { (Invoke-RestMethod 'http://127.0.0.1:4000/v1/models' -Headers @{ Authorization = "Bearer $gk" } -TimeoutSec 3).data.id } catch { $null }
-            } else { $null }
-        }
+        $keyFile = Join-Path $brain 'gateway.key'
+        $gk = if ($env:GATEWAY_MASTER_KEY) { $env:GATEWAY_MASTER_KEY } elseif ($envVars['GATEWAY_MASTER_KEY']) { $envVars['GATEWAY_MASTER_KEY'] } elseif (Test-Path $keyFile) { (Get-Content $keyFile -Raw).Trim() } else { '' }
+        $hdrs = if ($gk) { @{ Authorization = "Bearer $gk" } } else { @{} }
+        $gwModels = try { (Invoke-RestMethod 'http://127.0.0.1:4000/v1/models' -Headers $hdrs -TimeoutSec 3).data.id } catch { $null }
     }
     if (-not $hasNvidia -or -not ($gwModels -contains 'nemotron')) {
         $why = if (-not $hasNvidia) { 'NVIDIA_API_KEY is unset' } else { 'gateway 127.0.0.1:4000 nemotron model unavailable' }

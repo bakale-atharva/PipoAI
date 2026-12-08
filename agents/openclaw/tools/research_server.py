@@ -285,13 +285,14 @@ def summarize_question(question: str, evidence: list[dict], gateway_key: str) ->
     payload = {
         "model": "free",
         "temperature": 0.2,
-        "max_tokens": 500,
+        "max_tokens": 1500,
+        "reasoning_effort": "low",
         "messages": [
             {
                 "role": "system",
                 "content": (
-                    "Summarize the web evidence concisely (3-5 bullets, <=180 words) answering the question. "
-                    "Cite source URLs inline. Only state facts present in the evidence."
+                    "Output ONLY 3-5 concise bullets (<=180 words total) answering the question from the evidence. "
+                    "Cite source URLs inline. Only state facts present in the evidence; no thinking preamble."
                 ),
             },
             {"role": "user", "content": f"Question: {question}\n\nEvidence:\n{sources_txt[:10000]}"},
@@ -306,7 +307,13 @@ def summarize_question(question: str, evidence: list[dict], gateway_key: str) ->
         )
         choices = res.get("choices") or []
         if choices:
-            return (choices[0].get("message") or {}).get("content", "").strip()
+            msg = choices[0].get("message") or {}
+            txt = (msg.get("content") or "").strip()
+            if txt:
+                return txt
+            # Never emit raw reasoning_content; fall back cleanly to top evidence snippets
+            lines = [f"- {e['title']}: {e.get('snippet', '')[:180]} ({e['url']})" for e in evidence[:3]]
+            return "\n".join(lines)
     except Exception as exc:
         lines = [f"- {e['title']}: {e.get('snippet', '')[:180]} ({e['url']})" for e in evidence[:3]]
         return f"(Gateway summary unavailable: {type(exc).__name__}; raw hits)\n" + "\n".join(lines)

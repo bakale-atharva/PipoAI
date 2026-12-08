@@ -30,16 +30,13 @@ def pick_nemotron_model(api_key: str, default_model: str) -> str:
         mid for mid in ids
         if "nemotron" in mid.lower()
         and any(tok in mid.lower() for tok in ("3.5", "3-", "3_"))
-        and "embed" not in mid.lower()
-        and "reward" not in mid.lower()
-        and "parse" not in mid.lower()
-        and "safety" not in mid.lower()
+        and not any(bad in mid.lower() for bad in ("embed", "reward", "parse", "safety", "omni"))
     ]
     if not candidates:
         candidates = [
             mid for mid in ids
             if "nemotron" in mid.lower() and "instruct" in mid.lower()
-            and "embed" not in mid.lower() and "reward" not in mid.lower()
+            and not any(bad in mid.lower() for bad in ("embed", "reward", "safety"))
         ]
     if not candidates:
         return default_model
@@ -48,11 +45,12 @@ def pick_nemotron_model(api_key: str, default_model: str) -> str:
         low = mid.lower()
         v35 = 1 if "3.5" in low else 0
         v3 = 1 if re.search(r"nemotron[-_]?3", low) else 0
-        sup = 1 if "super" in low else 0
+        text_only = 0 if "-vl-" in low else 1
+        sup = 1 if ("super" in low or "ultra" in low or "lightning" in low) else 0
         inst = 1 if "instruct" in low else 0
         nums = [int(n) for n in re.findall(r"(\d+)b", low)]
         size = max(nums) if nums else 0
-        return (v35, v3, sup, inst, size, mid)
+        return (v35, v3, text_only, sup, inst, size, mid)
 
     best = max(candidates, key=rank)
     return best if best.startswith("nvidia_nim/") else f"nvidia_nim/{best}"

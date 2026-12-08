@@ -71,8 +71,11 @@ def get_gateway_key(env_vars: dict[str, str]) -> str:
         return os.environ["GATEWAY_MASTER_KEY"].strip()
     if env_vars.get("GATEWAY_MASTER_KEY"):
         return env_vars["GATEWAY_MASTER_KEY"].strip()
-    if GATEWAY_KEY_FILE.exists():
-        return GATEWAY_KEY_FILE.read_text(encoding="utf-8").strip()
+    try:
+        if GATEWAY_KEY_FILE.exists():
+            return GATEWAY_KEY_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
     return ""
 
 

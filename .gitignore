@@ -24,6 +24,7 @@ __pycache__/
 .venv/
 gateway/logs/
 out/research-denylist.txt
+agents/openclaw/tools/web/.embed_cache.json
 
 # experiment 5: llama.cpp source and build tree
 experiments/05-expert-preread/work/

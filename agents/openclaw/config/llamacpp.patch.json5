@@ -181,6 +181,14 @@
         supportsParallelToolCalls: true,
         requestTimeoutMs: 120000,
       },
+      // Web reader & browser automation (agents/openclaw/tools/web/web_server.py): Firecrawl
+      // scrape first, falling back to browser-use on the free-API gateway with nomic routing
+      // and element filtering. Stops and returns "blocked" on CAPTCHAs (no stealth evasion).
+      web: {
+        command: "D:/PipoAI/agents/openclaw/tools/web/.venv/Scripts/python.exe",
+        args: ["D:/PipoAI/agents/openclaw/tools/web/web_server.py"],
+        requestTimeoutMs: 120000,
+      },
       // Remote streamable-http MCP servers (networth, velo) are configured from .env.local via
       // scripts/openclaw-mcp-secrets.ps1 into ~/.openclaw/.env + openclaw.json so URLs/tokens
       // never enter the repo and openclaw-apply.ps1 still validates before keys are filled in.

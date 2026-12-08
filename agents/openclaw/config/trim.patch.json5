@@ -41,8 +41,10 @@
         { source: "mcp", name: "gigs__find" },
         { source: "mcp", name: "gigs__details" },
         { source: "mcp", name: "gigs__save" },
-        // parallel public research fan-out (~110 tokens of schema)
+        // parallel public research fan-out (~86 tokens of schema)
         { source: "mcp", name: "research__fanout" },
+        // web reader (~65 tokens of schema); web__do stays deferred
+        { source: "mcp", name: "web__read" },
         // networth and velo read-only tools are added via `scripts/openclaw-mcp-secrets.ps1 -Probe`;
         // write tools (recording trades/cash flows, launching Velo runs) remain deferred.
       ],

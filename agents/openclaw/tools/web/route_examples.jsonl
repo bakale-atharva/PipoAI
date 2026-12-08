@@ -1,0 +1,50 @@
+{"text": "read python asyncio documentation https://docs.python.org/3/library/asyncio.html", "route": "scrape", "source": "seed"}
+{"text": "read MDN fetch API guide https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API", "route": "scrape", "source": "seed"}
+{"text": "read wikipedia page on mixture of experts https://en.wikipedia.org/wiki/Mixture_of_experts", "route": "scrape", "source": "seed"}
+{"text": "read raw github README https://raw.githubusercontent.com/ggml-org/llama.cpp/master/README.md", "route": "scrape", "source": "seed"}
+{"text": "read arxiv paper abstract https://arxiv.org/abs/2401.00001", "route": "scrape", "source": "seed"}
+{"text": "read pypi package page https://pypi.org/project/litellm/", "route": "scrape", "source": "seed"}
+{"text": "read npm package readme https://www.npmjs.com/package/playwright", "route": "scrape", "source": "seed"}
+{"text": "read blog post on sqlite wal mode https://simonwillison.net/2024/example/", "route": "scrape", "source": "seed"}
+{"text": "read rust book chapter https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html", "route": "scrape", "source": "seed"}
+{"text": "read kubernetes docs on pods https://kubernetes.io/docs/concepts/workloads/pods/", "route": "scrape", "source": "seed"}
+{"text": "read github release notes https://github.com/BerriAI/litellm/releases", "route": "scrape", "source": "seed"}
+{"text": "read RFC specification text https://www.rfc-editor.org/rfc/rfc9110.html", "route": "scrape", "source": "seed"}
+{"text": "read OpenAPI json spec https://petstore3.swagger.io/api/v3/openapi.json", "route": "scrape", "source": "seed"}
+{"text": "read technical changelog markdown https://docs.pydantic.dev/latest/changelog/", "route": "scrape", "source": "seed"}
+{"text": "read FastAPI tutorial page https://fastapi.tiangolo.com/tutorial/", "route": "scrape", "source": "seed"}
+{"text": "read PostgreSQL documentation on indexes https://www.postgresql.org/docs/current/indexes.html", "route": "scrape", "source": "seed"}
+{"text": "read HuggingFace model card https://huggingface.co/Qwen/Qwen3-32B", "route": "scrape", "source": "seed"}
+{"text": "read Hacker News thread item https://news.ycombinator.com/item?id=12345", "route": "scrape", "source": "seed"}
+{"text": "read StackOverflow accepted answer https://stackoverflow.com/questions/12345/example", "route": "scrape", "source": "seed"}
+{"text": "read Next.js app router docs https://nextjs.org/docs/app", "route": "scrape", "source": "seed"}
+{"text": "read TypeScript handbook https://www.typescriptlang.org/docs/handbook/intro.html", "route": "scrape", "source": "seed"}
+{"text": "read uv package manager docs https://docs.astral.sh/uv/", "route": "scrape", "source": "seed"}
+{"text": "read Firecrawl API reference https://docs.firecrawl.dev/api-reference/introduction", "route": "scrape", "source": "seed"}
+{"text": "read LiteLLM routing docs https://docs.litellm.ai/docs/proxy/reliability", "route": "scrape", "source": "seed"}
+{"text": "read news article text https://www.reuters.com/technology/example", "route": "scrape", "source": "seed"}
+{"text": "fill the search box and submit query on https://example.com", "route": "browse", "source": "seed"}
+{"text": "click the next page button to see more results https://example.com/list", "route": "browse", "source": "seed"}
+{"text": "open the pricing calculator and toggle annual billing https://example.com/pricing", "route": "browse", "source": "seed"}
+{"text": "type Python into the filter input and read matching rows https://example.com/jobs", "route": "browse", "source": "seed"}
+{"text": "expand the accordion FAQ sections to read hidden answers https://example.com/faq", "route": "browse", "source": "seed"}
+{"text": "switch tabs to API v2 and copy the endpoint table https://example.com/docs", "route": "browse", "source": "seed"}
+{"text": "scroll down infinite feed to load 20 items https://example.com/feed", "route": "browse", "source": "seed"}
+{"text": "select India from the country dropdown and read shipping rates https://example.com/shipping", "route": "browse", "source": "seed"}
+{"text": "click Load More comments and summarize top feedback https://example.com/post", "route": "browse", "source": "seed"}
+{"text": "navigate through interactive dashboard charts https://app.example.com/dashboard", "route": "browse", "source": "seed"}
+{"text": "log in to portal and export table https://portal.example.com", "route": "browse", "source": "seed"}
+{"text": "check live seat availability on interactive theater map https://tickets.example.com/show", "route": "browse", "source": "seed"}
+{"text": "use date picker to check availability for next Friday https://booking.example.com", "route": "browse", "source": "seed"}
+{"text": "dismiss cookie banner and click Specs tab https://store.example.com/laptop", "route": "browse", "source": "seed"}
+{"text": "sort table by price ascending and read top 5 https://market.example.com/items", "route": "browse", "source": "seed"}
+{"text": "submit contact or search form and capture confirmation https://example.com/search", "route": "browse", "source": "seed"}
+{"text": "read client-rendered React SPA table after loading spinner https://spa.example.com/data", "route": "browse", "source": "seed"}
+{"text": "open modal dialog by clicking View Details https://catalog.example.com/item", "route": "browse", "source": "seed"}
+{"text": "filter product list by in-stock checkbox https://shop.example.com/gpus", "route": "browse", "source": "seed"}
+{"text": "extract dynamic flight prices after entering origin and destination https://flights.example.com", "route": "browse", "source": "seed"}
+{"text": "click Download CSV button on interactive report https://reports.example.com", "route": "browse", "source": "seed"}
+{"text": "interact with map pins to read store hours https://maps.example.com/stores", "route": "browse", "source": "seed"}
+{"text": "paginate through search results page 1 to 3 https://directory.example.com", "route": "browse", "source": "seed"}
+{"text": "toggle dark mode and inspect rendered component preview https://ui.example.com/components", "route": "browse", "source": "seed"}
+{"text": "enter filter text in table header and read filtered count https://metrics.example.com", "route": "browse", "source": "seed"}

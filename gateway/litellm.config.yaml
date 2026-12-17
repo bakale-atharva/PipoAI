@@ -142,7 +142,53 @@ model_list:
       api_base: https://integrate.api.nvidia.com/v1
       rpm: 30
 
+  # --- Scheduled OpenClaw jobs (CORE-123/124). OpenClaw job model: gateway/sched.
+  # "sched" = the local fast model through gateway/local_gate.py, which answers 429 at once when
+  # slot 1 is busy (or 503 when Pipopiler is down / the prompt is too big). router_settings.fallbacks
+  # then sends the job to "sched-cloud", so scheduled jobs run in parallel instead of queueing.
+  - model_name: sched
+    litellm_params:
+      model: openai/qwen3.5-4b
+      api_base: http://127.0.0.1:8083/v1
+      api_key: pipopiler-local
+      max_parallel_requests: 1
+      timeout: 900
+
+  - model_name: sched-cloud
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
+      api_key: os.environ/NVIDIA_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      extra_body: { chat_template_kwargs: { enable_thinking: false } }
+      rpm: 30
+      order: 1
+
+  - model_name: sched-cloud
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 25
+      order: 2
+
+  - model_name: sched-cloud
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 15
+      order: 2
+
+  - model_name: sched-cloud
+    litellm_params:
+      model: openai/auto
+      api_base: os.environ/FREELLM_API_URL
+      api_key: os.environ/FREELLM_API_KEY
+      rpm: 30
+      order: 3
+
 router_settings:
+  # scheduled jobs: local busy / down / too small -> cloud (gateway/local_gate.py)
+  fallbacks: [{"sched": ["sched-cloud"]}]
+  context_window_fallbacks: [{"sched": ["sched-cloud"]}]
   routing_strategy: simple-shuffle
   num_retries: 3
   cooldown_time: 30

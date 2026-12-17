@@ -1,5 +1,6 @@
 # Start or stop PipoAI's local free-API LiteLLM gateway on 127.0.0.1:4000/v1.
 # Usage: pwsh -File gateway\gateway.ps1 [-Stop] [-Foreground] [-TimeoutSec 60] [-Config PATH]
+# Also starts gateway/local_gate.py on :8083 for the "sched" model group (scheduled OpenClaw jobs).
 param([switch]$Stop, [switch]$Foreground, [int]$TimeoutSec = 60, [string]$Config = '')
 $ErrorActionPreference = 'Stop'
 
@@ -10,6 +11,8 @@ $pidFile = Join-Path $logsDir 'gateway.pid'
 $gwHost  = '127.0.0.1'
 $gwPort  = 4000
 $base    = "http://${gwHost}:${gwPort}"
+$gatePort = 8083
+$gateLog  = Join-Path $logsDir 'local-gate.out.log'
 
 function Stop-Gateway {
     $ids = @()
@@ -28,6 +31,8 @@ function Stop-Gateway {
         Stop-Process -Id $id -Force -EA 0
         Write-Host "gateway: stopped $id"
     }
+    $gate = Get-NetTCPConnection -LocalAddress $gwHost -LocalPort $gatePort -State Listen -EA 0 | Select-Object -ExpandProperty OwningProcess -Unique
+    foreach ($id in @($gate)) { if ($id) { Stop-Process -Id $id -Force -EA 0; Write-Host "gateway: stopped local gate $id" } }
     Remove-Item $pidFile -EA 0
     if (-not $ids) { Write-Host 'gateway: not running' }
 }
@@ -70,6 +75,18 @@ if (-not $masterKey) {
 }
 $env:GATEWAY_MASTER_KEY = $masterKey
 $env:LITELLM_LOCAL_MODEL_COST_MAP = 'True'
+
+# Local gate for the "sched" group (local_gate.py): stdlib-only, loopback, hidden.
+$venvPyGate = Join-Path $gwDir '.venv\Scripts\python.exe'
+if (-not (Get-NetTCPConnection -LocalAddress $gwHost -LocalPort $gatePort -State Listen -EA 0) -and (Test-Path $venvPyGate)) {
+    # via cmd.exe like LiteLLM below: Start-Process -Redirect* would make the gate inherit this script's
+    # stdout, and anything reading this script's output would then wait until the gate exits
+    # cmd /c strips a leading quote, so quote paths only when they contain spaces (as for LiteLLM below)
+    $qq = { param($s) if ($s -match '[\s"]') { '"' + ($s -replace '"', '\"') + '"' } else { $s } }
+    $gateCmd = (& $qq $venvPyGate) + ' ' + (& $qq (Join-Path $gwDir 'local_gate.py')) + " --port $gatePort > `"$gateLog`" 2>&1"
+    Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', $gateCmd) -WorkingDirectory $gwDir -WindowStyle Hidden | Out-Null
+    Write-Host "gateway: local gate starting on ${gwHost}:${gatePort}"
+}
 
 # Already healthy?
 $up = try {

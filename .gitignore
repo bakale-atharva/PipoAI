@@ -29,3 +29,6 @@ agents/openclaw/tools/web/route_learned.jsonl
 
 # experiment 5: llama.cpp source and build tree
 experiments/05-expert-preread/work/
+
+# agent hand-off notes (scheduled tasks work)
+PROGRESS.md

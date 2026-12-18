@@ -288,12 +288,13 @@ def apply_op(op, snapshot):
     meta = load_meta()
     try:
         if kind in ("enable", "disable", "run"):
-            return _tail(oc("automations", kind, _job_id(key), "--json"))
+            oc("automations", kind, _job_id(key), "--json")
+            return [{"enable": "enabled", "disable": "disabled", "run": "run started"}[kind]]
         if kind == "delete":
-            out = oc("automations", "rm", _job_id(key), "--json")
+            oc("automations", "rm", _job_id(key), "--json")
             meta["order"] = [k for k in meta["order"] if k != key]
             meta["base"].pop(key, None)
-            return _tail(out)
+            return ["deleted"]
         if kind == "setModel":
             model = str(op.get("model") or "")
             refs = {m["ref"] for m in model_list()}
@@ -302,10 +303,12 @@ def apply_op(op, snapshot):
             if (jobs.get(key) or {}).get("managed"):
                 raise OpError("this job is managed by OpenClaw (memory-core); its model can't be changed here")
             if not model:
-                return _tail(oc("automations", "edit", _job_id(key), "--clear-model", "--clear-fallbacks", "--json"))
+                oc("automations", "edit", _job_id(key), "--clear-model", "--clear-fallbacks", "--json")
+                return ["model: agent default"]
             # gateway models fall back to local Qwen if the gateway is down; local models need none
             fb = ["--fallbacks", LOCAL_FALLBACK] if model.startswith("gateway/") else ["--clear-fallbacks"]
-            return _tail(oc("automations", "edit", _job_id(key), "--model", model, *fb, "--json"))
+            oc("automations", "edit", _job_id(key), "--model", model, *fb, "--json")
+            return [f"model: {model}"]
         if kind == "setCron":
             expr, tz = str(op.get("expr") or "").strip(), str(op.get("tz") or "").strip()
             if not CRON5.match(expr) or (tz and not TZ.match(tz)):

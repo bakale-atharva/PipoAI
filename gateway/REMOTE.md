@@ -35,7 +35,8 @@ Devices do **not** need Tailscale: Funnel makes the URL public HTTPS. In any Ope
   Some apps want it without `/v1`; if `/v1/models` fails, try `https://ideapadgaming3.taila2f5f8.ts.net:8443`.
 - **API Key:** the `sk-pipo-...` key printed by `-Add`. Make one key per device (`-Add phone`, `-Add mac`, ...)
   so one can be revoked alone.
-- **Model:** `pipo` (or any allowed model below). If the app can't list models, type the name.
+- **Model:** leave it empty (or `default`) for **`nvidia-lightning`**, the default: Nemotron Lightning with
+  thinking off, fast and listed first. Or pick any allowed model below. If the app can't list models, type the name.
 
 Works from browser-based apps too (web chat UIs, PWAs, extensions): the door answers CORS preflights.
 Accepted key headers: `Authorization: Bearer <key>` (any case), `X-Api-Key`, or `Api-Key`.
@@ -51,7 +52,8 @@ If a network blocks port 8443 (some office or school Wi-Fi), switch to mobile da
 ## Allowed models
 
 - **`pipo`** — local-first: routes through `local_gate.py` to Qwen3.5-4B on slot 1 when the fast model is loaded, slot 1 is free, and the prompt fits the local budget (~12k tokens); otherwise falls back to `sched-cloud` (Nemotron, Groq, Gemini, FreeLLM).
-- **`nemotron`**, **`nvidia-lightning`**, **`nvidia-bolt`** — NVIDIA NIM models
+- **`nvidia-lightning`** (default) — Nemotron 3.5 Lightning, thinking off: quick answers
+- **`nemotron`** — the same model with thinking on (streams `reasoning_content` before the answer); **`nvidia-bolt`** — NVIDIA's small fast model
 - **`free`**, **`free-small`**, **`freellm`**, **`browser`** — free cloud model pools
 
 `sched`, `sched-cloud`, and the SSD-streamed `code`/`hard` models are intentionally not exposed remotely.

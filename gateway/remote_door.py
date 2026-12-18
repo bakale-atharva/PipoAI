@@ -31,7 +31,8 @@ ALLOWED_PARAMS = {"model", "messages", "prompt", "stream", "stream_options", "te
                   "seed", "tools", "tool_choice", "parallel_tool_calls", "response_format",
                   "logprobs", "top_logprobs"}
 MAX_BODY = 4 * 1024 * 1024                          # 4 MB (room for an image or two)
-REPLY_TIMEOUT_S = 900                               # = the "pipo"/"sched" deployment timeout in litellm.config.yaml
+DEFAULT_MODEL = "nvidia-lightning"                  # Nemotron Lightning, thinking off: used when a request names no model
+REPLY_TIMEOUT_S = 900                              # = the "pipo"/"sched" deployment timeout in litellm.config.yaml
 PER_KEY_RPM = 30
 PER_KEY_CONCURRENT = 2
 BAD_AUTH_LIMIT = 10                                 # failed key checks per minute, per client IP
@@ -295,6 +296,8 @@ class Door(BaseHTTPRequestHandler):
                 m for m in (obj.get("data") or [])
                 if isinstance(m, dict) and m.get("id") in ALLOWED_MODELS
             ]
+            # the default first: apps that pick "the first model" get Nemotron Lightning
+            filtered.sort(key=lambda m: m.get("id") != DEFAULT_MODEL)
             return self._reply(200, {"object": "list", "data": filtered})
         except (OSError, http.client.HTTPException, ValueError) as e:
             return self._error(503, f"upstream unavailable: {e}", "service_unavailable")
@@ -400,6 +403,8 @@ class Door(BaseHTTPRequestHandler):
                 return
 
             req_model = req.get("model")
+            if req_model in (None, "", "default"):
+                req_model = req["model"] = DEFAULT_MODEL
             if isinstance(req_model, str) and req_model:
                 model = req_model
             if req_model not in ALLOWED_MODELS:

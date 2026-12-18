@@ -255,6 +255,12 @@ class RemoteDoorTests(unittest.TestCase):
         with urllib.request.urlopen(req2, timeout=5) as resp:
             self.assertEqual(resp.headers["Access-Control-Allow-Origin"], "*")
 
+    def test_15_default_model(self):
+        for body in ({"messages": [{"role": "user", "content": "hi"}]},
+                     {"model": "default", "messages": [{"role": "user", "content": "hi"}]}):
+            self.assertEqual(self._req("POST", "/v1/chat/completions", body=body, key=self.key_t1)[0], 200)
+            self.assertEqual(self.upstream.recorded[-1]["body"]["model"], "nvidia-lightning")
+
     def test_14_other_key_headers(self):
         for h in ({"Authorization": f"bearer {self.key_t1}"}, {"X-Api-Key": self.key_t1}, {"Api-Key": self.key_t1}):
             self.assertEqual(self._req("GET", "/v1/models", headers=h)[0], 200, h)

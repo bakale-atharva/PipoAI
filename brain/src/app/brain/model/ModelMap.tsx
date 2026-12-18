@@ -82,6 +82,14 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
   const offline = lastAt > 0 && now - lastAt > OFFLINE_MS;
   const m = frame?.model;
   const cloudLive = frame?.cloud?.live.length ?? 0;
+  // max's own model (OpenClaw config). A gateway model leads the header; the loaded local model goes second.
+  const agentRef = frame?.cloud?.agent ?? null;
+  const agentCloud = !!agentRef && agentRef.startsWith("gateway/");
+  const agentName = agentRef ? prettyModel(agentRef) : null;
+  const maxCall = frame?.cloud ? [...frame.cloud.live, ...frame.cloud.recent].find((c) => c.who === "max") : undefined;
+  const localLine = m
+    ? `LOCAL · ${m.id} · ${m.tier ?? m.kind} · ${m.kind === "moe" ? `${m.n_layers} LAYERS × ${m.n_expert} EXPERTS` : `${m.n_layers} LAYERS · ON GPU`}`
+    : "LOCAL · NO MODEL LOADED";
   const peak = Math.max(1, ...hist.gen);
   const sinceLabels = ["−120 S", "−90 S", "−60 S", "−30 S", "Now"];
 
@@ -89,9 +97,16 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
     <FadeIn>
       <PageHeader
         title="Model"
-        keyBlock={m ? (m.tier ?? m.kind) : cloudLive ? "Cloud" : "Off"}
+        keyBlock={agentCloud && agentName ? agentName : m ? (m.tier ?? m.kind) : cloudLive ? "Cloud" : "Off"}
         meta={
-          m ? (
+          agentCloud && agentName ? (
+            <>
+              {`MAX · ${agentName} · CLOUD`}
+              {maxCall ? ` · LAST ANSWER ${maxCall.provider} ${maxCall.model}` : ""}
+              <br />
+              {localLine}
+            </>
+          ) : m ? (
             <>
               {m.file}
               <br />
@@ -188,6 +203,16 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
       )}
     </FadeIn>
   );
+}
+
+/** "gateway/nemotron" -> "Nemotron", "gateway/nvidia-lightning" -> "Nvidia Lightning". */
+function prettyModel(ref: string) {
+  const name = ref.split("/").pop() ?? ref;
+  return name
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(" ");
 }
 
 function Figures({ f }: { f: ProbeFrame }) {

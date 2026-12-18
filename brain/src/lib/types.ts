@@ -103,7 +103,8 @@ export type CloudCall = {
   err: string | null;
 };
 
-export type CloudInfo = { up: boolean; live: CloudLive[]; recent: CloudCall[] };
+/** agent: max's configured model ref from OpenClaw (e.g. "gateway/nemotron"); absent from older probes. */
+export type CloudInfo = { up: boolean; agent?: string | null; live: CloudLive[]; recent: CloudCall[] };
 
 /**
  * One memory lookup by max, from pipo_probe.py on channel private-pipo-memory, event "recall".

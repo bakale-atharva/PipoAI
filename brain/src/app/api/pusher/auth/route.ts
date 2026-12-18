@@ -3,8 +3,8 @@ import { checkOwner } from "@/lib/owner";
 
 // pusher-js calls this (form POST: socket_id, channel_name) before joining the private channel
 // the laptop's probe publishes to. Only the owner, and only these channels: the live model map,
-// the memory page's live recalls, and the Settings page's service status.
-const CHANNELS = new Set(["private-pipo-model", "private-pipo-memory", "private-pipo-control"]);
+// the memory page's live recalls, the Settings page's service status, and the Scheduled page's jobs.
+const CHANNELS = new Set(["private-pipo-model", "private-pipo-memory", "private-pipo-control", "private-pipo-sched"]);
 
 export async function POST(req: Request) {
   const owner = await checkOwner();

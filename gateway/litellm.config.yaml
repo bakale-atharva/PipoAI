@@ -158,6 +158,18 @@ model_list:
     model_info:
       cooldown_time: 0
 
+  # --- "pipo": for your other devices (CORE-139). Same local gate as "sched" (Qwen on slot 1,
+  # never max's slot 0); busy / down / prompt too big -> "sched-cloud" via router_settings.fallbacks.
+  - model_name: pipo
+    litellm_params:
+      model: openai/qwen3.5-4b
+      api_base: http://127.0.0.1:8083/v1
+      api_key: pipopiler-local
+      max_parallel_requests: 1
+      timeout: 900
+    model_info:
+      cooldown_time: 0
+
   - model_name: sched-cloud
     litellm_params:
       model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
@@ -191,8 +203,8 @@ model_list:
 
 router_settings:
   # scheduled jobs: local busy / down / too small -> cloud (gateway/local_gate.py)
-  fallbacks: [{"sched": ["sched-cloud"]}]
-  context_window_fallbacks: [{"sched": ["sched-cloud"]}]
+  fallbacks: [{"sched": ["sched-cloud"]}, {"pipo": ["sched-cloud"]}]
+  context_window_fallbacks: [{"sched": ["sched-cloud"]}, {"pipo": ["sched-cloud"]}]
   routing_strategy: simple-shuffle
   num_retries: 3
   cooldown_time: 30

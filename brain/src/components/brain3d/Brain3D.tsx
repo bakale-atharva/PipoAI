@@ -22,7 +22,17 @@ import { Hud, type HudSink } from "./Hud";
 
 type Hover = { x: number; y: number; layer: number; e: number; fired: number } | null;
 
-export default function Brain3D({ frame, cells, heat }: { frame: ProbeFrame; cells: Uint8Array | null; heat: Uint8Array | null }) {
+export default function Brain3D({
+  frame,
+  cells,
+  heat,
+  hostWindow,
+}: {
+  frame: ProbeFrame;
+  cells: Uint8Array | null;
+  heat: Uint8Array | null;
+  hostWindow?: Window;
+}) {
   const [webgl] = useState(hasWebGL);
   const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
   const [hover, setHover] = useState<Hover>(null);
@@ -36,21 +46,26 @@ export default function Brain3D({ frame, cells, heat }: { frame: ProbeFrame; cel
 
   // pause rendering while the sphere is off screen or the tab is hidden
   useEffect(() => {
+    const doc = hostWindow?.document ?? document;
     const el = box.current;
-    if (!el) return;
+    if (!hostWindow && !el) return;
     let onScreen = true;
-    const update = () => setVisible(onScreen && !document.hidden);
-    const io = new IntersectionObserver(([en]) => {
-      onScreen = en.isIntersecting;
-      update();
-    });
-    io.observe(el);
-    document.addEventListener("visibilitychange", update);
+    const update = () => setVisible(onScreen && !doc.hidden);
+    if (doc.hidden) queueMicrotask(update);
+    let io: IntersectionObserver | null = null;
+    if (!hostWindow && el) {
+      io = new IntersectionObserver(([en]) => {
+        onScreen = en.isIntersecting;
+        update();
+      });
+      io.observe(el);
+    }
+    doc.addEventListener("visibilitychange", update);
     return () => {
-      io.disconnect();
-      document.removeEventListener("visibilitychange", update);
+      io?.disconnect();
+      doc.removeEventListener("visibilitychange", update);
     };
-  }, []);
+  }, [hostWindow]);
 
   const m = frame.model!;
   const moe = m.kind === "moe" && !!frame.grid && !!cells;
@@ -63,7 +78,7 @@ export default function Brain3D({ frame, cells, heat }: { frame: ProbeFrame; cel
 
   return (
     <figure
-      className="@container/brain relative mt-4"
+      className={hostWindow ? "@container/brain relative min-h-0 flex-1" : "@container/brain relative mt-4"}
       aria-label={
         moe
           ? `The model as a holographic sphere: ${L} layers of ${E} helpers, ${resident}% of sampled helper pages in RAM${traced ? `; the helpers each token picks turn red band by band, ${frame.act!.tps} tokens a second` : ""}. Drag to rotate. Use the table view for exact values.`
@@ -71,7 +86,14 @@ export default function Brain3D({ frame, cells, heat }: { frame: ProbeFrame; cel
       }
     >
       {/* [&_canvas]:!touch-pan-y beats OrbitControls' inline touch-action: none, so on phones vertical swipes scroll the page */}
-      <div ref={box} className="relative aspect-square [&_canvas]:!touch-pan-y max-h-[78svh] w-full overflow-hidden @2xl/brain:aspect-[16/10]">
+      <div
+        ref={box}
+        className={
+          hostWindow
+            ? "relative h-full w-full overflow-hidden [&_canvas]:!touch-pan-y"
+            : "relative aspect-square [&_canvas]:!touch-pan-y max-h-[78svh] w-full overflow-hidden @2xl/brain:aspect-[16/10]"
+        }
+      >
         {webgl && overlay && (
           <Canvas
             className="!absolute inset-0"
@@ -81,9 +103,10 @@ export default function Brain3D({ frame, cells, heat }: { frame: ProbeFrame; cel
             linear
             gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
             camera={{ fov: 35, near: 0.1, far: 60, position: [0, 1.1, 6.4] }}
-            frameloop={!visible ? "never" : paused ? "demand" : "always"}
+            frameloop={hostWindow ? "never" : !visible ? "never" : paused ? "demand" : "always"}
             onPointerMissed={() => setHover(null)}
           >
+            {hostWindow && <HostLoop win={hostWindow} active={visible} />}
             <PerformanceMonitor onDecline={() => setShed((n) => Math.min(3, n + 1))} />
             <Scene key={`${m.id}:${L}:${E}:${moe}`} {...{ frame, cells, heat, moe, L, E, dark, paused, bloom, sparks: shed < 2, overlay, setHover, hudSinkRef }} />
             {bloom && (
@@ -117,18 +140,42 @@ export default function Brain3D({ frame, cells, heat }: { frame: ProbeFrame; cel
           </div>
         )}
       </div>
-      <figcaption className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
-        <Key hollow label={moe ? "Dashed trace: on SSD only" : "Weights"} />
-        {moe && <Key swatch="var(--holo-1)" label="Solid trace with pads: in RAM" />}
-        {traced && <Key swatch="var(--holo-2)" label="Picked lately (heat)" />}
-        <Key swatch="var(--holo-fire)" label={traced ? "Working now" : moe ? "Layer computing" : "Layer firing"} />
-        {traced && <Key line fire label="One trail = one token's path" />}
-        {!moe && <Key swatch="var(--destructive)" label="Shared RAM (demoted)" />}
-        <Key swatch="var(--holo-hot)" label="Faint orange glints: idle life, not tokens" />
-        <Key line dim label="One band = one layer · outer rings: VRAM · RAM · SSD" />
-      </figcaption>
+      {!hostWindow && (
+        <figcaption className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <Key hollow label={moe ? "Dashed trace: on SSD only" : "Weights"} />
+          {moe && <Key swatch="var(--holo-1)" label="Solid trace with pads: in RAM" />}
+          {traced && <Key swatch="var(--holo-2)" label="Picked lately (heat)" />}
+          <Key swatch="var(--holo-fire)" label={traced ? "Working now" : moe ? "Layer computing" : "Layer firing"} />
+          {traced && <Key line fire label="One trail = one token's path" />}
+          {!moe && <Key swatch="var(--destructive)" label="Shared RAM (demoted)" />}
+          <Key swatch="var(--holo-hot)" label="Faint orange glints: idle life, not tokens" />
+          <Key line dim label="One band = one layer · outer rings: VRAM · RAM · SSD" />
+        </figcaption>
+      )}
     </figure>
   );
+}
+
+/** Drives R3F manually from the PiP window's own rAF so backgrounding the main tab doesn't freeze animation. */
+function HostLoop({ win, active }: { win: Window; active: boolean }) {
+  const advance = useThree((s) => s.advance);
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    if (!active) return;
+    let id = 0;
+    let t0: number | null = null;
+    const base = get().clock.elapsedTime;
+    function tick(t: number) {
+      if (t0 === null) t0 = t;
+      // R3F frameloop="never" derives delta from timestamp - clock.elapsedTime (seconds).
+      // the store's advance is bound to this canvas's root only
+      advance(base + (t - t0) / 1000);
+      id = win.requestAnimationFrame(tick);
+    }
+    id = win.requestAnimationFrame(tick);
+    return () => win.cancelAnimationFrame(id);
+  }, [win, active, advance, get]);
+  return null;
 }
 
 type SceneProps = {

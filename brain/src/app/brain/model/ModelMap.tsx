@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import dynamic from "next/dynamic";
 import Pusher from "pusher-js";
 import { useEffect, useState } from "react";
+import { PipView, usePip } from "@/components/brain3d/PipBrain";
 import { DURATION, EASE_OUT_EXPO, FadeIn, SignalFlash } from "@/components/motion";
 import { FigureStrip, Frame, PageHeader } from "@/components/PageHeader";
 import { SignalBand } from "@/components/SignalBand";
@@ -39,6 +40,7 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
     prompt: new Array(HISTORY).fill(0),
   });
   const [view, setView] = useState<"brain" | "table">("brain");
+  const pip = usePip();
 
   useEffect(() => {
     const pusher = new Pusher(pusherKey, {
@@ -92,12 +94,23 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
     : "LOCAL · NO MODEL LOADED";
   const peak = Math.max(1, ...hist.gen);
   const sinceLabels = ["−120 S", "−90 S", "−60 S", "−30 S", "Now"];
+  const modelLabel = agentCloud && agentName ? agentName : m ? (m.tier ?? m.kind) : cloudLive ? "Cloud" : "Off";
+  const pipButton = (
+    <button
+      type="button"
+      onClick={pip.win ? pip.close : pip.open}
+      aria-label={pip.win ? "Bring the brain back to this page" : "Float the brain in a picture-in-picture window"}
+      className="data h-8 border border-rule px-3 text-[12px] uppercase transition-colors duration-[120ms] hover:bg-tile"
+    >
+      {pip.win ? "Bring back" : "Float"}
+    </button>
+  );
 
   return (
     <FadeIn>
       <PageHeader
         title="Model"
-        keyBlock={agentCloud && agentName ? agentName : m ? (m.tier ?? m.kind) : cloudLive ? "Cloud" : "Off"}
+        keyBlock={modelLabel}
         meta={
           agentCloud && agentName ? (
             <>
@@ -177,16 +190,29 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
                     ? `${pad2(frame.grid.rows)} layers × ${frame.grid.cols} experts`
                     : `${pad2(frame.layers?.length ?? m.n_layers)} layers`}
                 </h2>
-                <Segmented value={view} onChange={setView} options={["brain", "table"]} label="View" />
+                <div className="flex items-center gap-2">
+                  {pip.supported && pipButton}
+                  <Segmented value={view} onChange={setView} options={["brain", "table"]} label="View" />
+                </div>
               </div>
               {m.kind === "dense" && <Demotion f={frame} />}
               {view === "brain" ? (
-                <Brain3D frame={frame} cells={cells} heat={heat} />
+                pip.win ? (
+                  <div className="mt-4 grid aspect-square max-h-[78svh] w-full place-items-center border border-rule @2xl/main:aspect-[16/10]">
+                    <div className="flex flex-col items-center gap-3 p-6 text-center">
+                      <span className="signal-label">Floating in its own window</span>
+                      {pipButton}
+                    </div>
+                  </div>
+                ) : (
+                  <Brain3D frame={frame} cells={cells} heat={heat} />
+                )
               ) : m.kind === "moe" && cells && frame.grid ? (
                 <LayerTable cells={cells} rows={frame.grid.rows} cols={frame.grid.cols} />
               ) : (
                 <DenseTable f={frame} />
               )}
+              {pip.win && <PipView frame={frame} cells={cells} heat={heat} win={pip.win} label={modelLabel} />}
               <p className="mt-4 max-w-[72ch] text-[13px] leading-6 text-muted-foreground">
                 {m.kind === "moe"
                   ? `Each turning band of circuit traces is one layer, L00 innermost, and the bands spin faster while tokens flow; each short piece of trace on a band is one helper (expert): dashed when its weights are only on the SSD, solid orange with pads when they are in RAM. ${

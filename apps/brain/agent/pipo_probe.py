@@ -13,6 +13,8 @@ Once a second (only while someone is watching) it builds a frame:
     "heat" = decayed picks per (layer, expert), "recent" = the exact layer-by-layer picks of the last
     tokens (for replay), "act" = tokens/s and phase counted from the trace. See class Trace.
     Frames are trimmed to 9 KB (oldest replay tokens first).
+  * The Model frame also carries the gateway's cloud calls ("cloud": running now + the last few),
+    tailed from ~\.pipoai-brain\gateway\activity.jsonl by CloudTail (CORE-137). No prompts or replies.
 Limit: pages cached in RAM but outside llama-server's working set (the standby list) count as not
 resident, though reading them back is fast. The frame says so.
 
@@ -43,6 +45,7 @@ Test:  python pipo_probe.py --print 30     (text map to the console for 30 s, no
 """
 import argparse
 import base64
+import collections
 import ctypes
 import hashlib
 import hmac
@@ -50,6 +53,7 @@ import http.client
 import json
 import os
 import re
+import socket
 import struct
 import subprocess
 import sys
@@ -806,6 +810,10 @@ def frame_json(f):
 def fit(f):
     """Trim the trace parts until the frame fits: oldest replay tokens down to 3, then heat, then the rest."""
     while len(frame_json(f)) > FRAME_MAX:
+        rc = (f.get("cloud") or {}).get("recent")
+        if rc and len(rc) > 3:
+            del rc[3:]
+            continue
         toks = (f.get("recent") or {}).get("tokens") or []
         if len(toks) > 3:
             toks.pop(0)
@@ -1117,6 +1125,126 @@ class RecallTail:
         return n
 
 
+class CloudTail:
+    """The LiteLLM gateway's call log (gateway/pipo_activity.py): what runs now, and the last few calls.
+
+    Only group, model name, provider, who (a label), timings, token count and the error class pass
+    through. The user-agent is read to guess "who" and never sent. No prompts or replies are in the file."""
+
+    ACTIVITY = Path.home() / ".pipoai-brain" / "gateway" / "activity.jsonl"
+    GATEWAY = ("127.0.0.1", 4000)
+    REPLAY = 64 * 1024
+    LIVE_TTL = 15 * 60
+
+    def __init__(self, path=None):
+        self.path = path or self.ACTIVITY
+        self.pos = None
+        self.live, self.recent = {}, collections.deque(maxlen=8)
+        self._up, self._up_at = False, 0.0
+        self._buf = b""
+
+    def start(self):
+        self.live, self.recent, self._buf = {}, collections.deque(maxlen=8), b""
+        self.pos = 0
+        try:
+            if self.path.exists():
+                size = self.path.stat().st_size
+                with open(self.path, "rb") as f:
+                    f.seek(max(0, size - self.REPLAY))
+                    chunk = f.read(size - f.tell())
+                if size > self.REPLAY:
+                    chunk = chunk[chunk.find(b"\n") + 1:]      # drop the partial first line
+                end = chunk.rfind(b"\n") + 1
+                for line in chunk[:end].splitlines():
+                    self._apply(line)
+                self.pos = size - (len(chunk) - end)          # a half-written last line waits
+        except OSError:
+            self.pos = 0
+
+    def stop(self):
+        self.pos = None
+        self.live, self.recent, self._buf = {}, collections.deque(maxlen=8), b""
+
+    def _apply(self, line):
+        try:
+            e = json.loads(line)
+            kind, cid = e.get("e"), str(e.get("id", ""))
+            if not cid or not isinstance(e.get("t"), (int, float)):
+                return
+            if kind == "start":
+                self.live[cid] = e
+            elif kind == "end":
+                st = self.live.pop(cid, None) or {}
+                self.recent.appendleft(dict(st, **{k: v for k, v in e.items() if v is not None or k in ("ttft_ms", "err")}))
+        except (ValueError, AttributeError, TypeError):
+            pass
+
+    def read(self):
+        if self.pos is None or not self.path.exists():
+            return
+        size = self.path.stat().st_size
+        if size < self.pos:                 # rotated by pipo_activity.py: start over
+            self.pos = 0
+        if size > self.pos:
+            with open(self.path, "rb") as f:
+                f.seek(self.pos)
+                chunk = f.read(size - self.pos)
+            end = chunk.rfind(b"\n") + 1    # whole lines only; a half-written one waits
+            self.pos += end
+            for line in chunk[:end].splitlines():
+                self._apply(line)
+        cutoff = (time.time() - self.LIVE_TTL) * 1000
+        for cid in [c for c, e in self.live.items() if e.get("t", 0) < cutoff]:
+            del self.live[cid]
+
+    @staticmethod
+    def _model(e):
+        return str(e.get("model") or "?").rsplit("/", 1)[-1][:48]
+
+    @staticmethod
+    def _who(e):
+        ua, g = str(e.get("ua") or ""), str(e.get("group") or "")
+        if g in ("sched", "sched-cloud"):            # cron jobs also come from OpenClaw: group first
+            return "Scheduled job"
+        if "OpenAI/JS" in ua:
+            return "max"
+        if "pydantic-ai" in ua:
+            return "browser-use"
+        return {"nemotron": "max", "free": "Hermes / research", "browser": "browser-use"}.get(g, g or "?")[:32]
+
+    @staticmethod
+    def _provider(e):
+        # api_base isn't logged, so FreeLLM can only be told by its group; other openai-compatible bases show as OPENAI
+        prov, g = str(e.get("provider") or ""), str(e.get("group") or "")
+        if e.get("local"):
+            return "LOCAL"
+        if prov == "openai" and g in ("free", "freellm"):
+            return "FREELLM"
+        return {"nvidia_nim": "NVIDIA", "groq": "GROQ", "gemini": "GEMINI"}.get(prov, prov.upper()[:12])
+
+    def _gateway_up(self):
+        now = time.time()
+        if now - self._up_at > 10:
+            self._up_at = now
+            try:
+                with socket.create_connection(self.GATEWAY, timeout=0.3):
+                    self._up = True
+            except OSError:
+                self._up = False
+        return self._up
+
+    def snapshot(self):
+        def base(e):
+            return {"group": str(e.get("group") or "")[:24], "model": self._model(e), "provider": self._provider(e),
+                    "local": bool(e.get("local")), "who": self._who(e)}
+        live = sorted(self.live.values(), key=lambda e: e.get("t", 0), reverse=True)[:6]
+        return {"up": self._gateway_up(),
+                "live": [dict(base(e), since=e["t"]) for e in live],
+                "recent": [dict(base(e), t=e["t"], ok=bool(e.get("ok")), ms=e.get("ms"), ttft_ms=e.get("ttft_ms"),
+                                out=e.get("out"), err=(str(e["err"])[:40] if e.get("err") else None))
+                           for e in self.recent]}
+
+
 # ----------------------------------------------------------------------------- modes
 def cpu_seconds():
     c, e, k, u = W.FILETIME(), W.FILETIME(), W.FILETIME(), W.FILETIME()
@@ -1194,6 +1322,7 @@ def run_daemon():
     pusher = Pusher(*keys)
     probe = Probe()
     tail = RecallTail()
+    cloud = CloudTail()
     control = Control(pusher)
     sched = Schedules(pusher)
     log("started; publishing only while the channel has subscribers")
@@ -1228,6 +1357,7 @@ def run_daemon():
             if w != watching:
                 watching = w
                 (probe.start if w else probe.stop)()
+                (cloud.start if w else cloud.stop)()
                 log("viewer connected: sampling at 1 Hz" if w else "no viewers: idle")
             if mw != mem_watching:
                 mem_watching = mw
@@ -1257,6 +1387,12 @@ def run_daemon():
         ts = time.perf_counter()
         try:
             f = probe.frame()
+            try:
+                cloud.read()
+                f["cloud"] = cloud.snapshot()
+            except Exception as e:
+                log(f"cloud: {e!r}")
+            f = fit(f)
             pusher.trigger(CHANNEL, EVENT, frame_json(f))
         except Exception as e:
             log(f"frame/publish failed: {e}")
@@ -1276,7 +1412,13 @@ def main():
         p = Probe()
         p.start()
         time.sleep(2.5)
-        print(json.dumps(p.frame(), indent=1))
+        f = p.frame()
+        c = CloudTail()
+        c.start()
+        f["cloud"] = c.snapshot()
+        f = fit(f)
+        print(json.dumps(f, indent=1))
+        print(f"frame bytes (compact): {len(frame_json(f))}", file=sys.stderr)
     else:
         try:
             run_daemon()

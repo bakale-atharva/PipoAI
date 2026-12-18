@@ -206,6 +206,9 @@ litellm_settings:
   json_logs: false
   turn_off_message_logging: true
   drop_params: true
+  # Cloud activity for the Model page (CORE-137): one start/end line per call, no content.
+  # prepare_config.py copies pipo_activity.py next to the runtime config so LiteLLM can import it.
+  callbacks: pipo_activity.proxy_handler_instance
 
 general_settings:
   master_key: os.environ/GATEWAY_MASTER_KEY

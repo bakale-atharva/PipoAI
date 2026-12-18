@@ -6,6 +6,15 @@ export const pad2 = (n: number) => String(n).padStart(2, "0");
 export const mb = (n: number | null | undefined) =>
   n == null ? "—" : n >= 1024 ? `${(n / 1024).toFixed(1)} GB` : `${Math.round(n)} MB`;
 
+/** Short elapsed time for a duration in ms: 12s, 3m, 2h, 4d. */
+export function ago(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 90) return `${s}s`;
+  if (s < 5400) return `${Math.round(s / 60)}m`;
+  if (s < 172800) return `${Math.round(s / 3600)}h`;
+  return `${Math.round(s / 86400)}d`;
+}
+
 /** Files per day for the last `days` days, oldest first, from vault-file -> YYYY-MM-DD. */
 export function perDay(fileDates: Record<string, string>, days: number, now = new Date()) {
   const counts = new Array(days).fill(0);

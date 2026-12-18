@@ -8,8 +8,8 @@ import { DURATION, EASE_OUT_EXPO, FadeIn, SignalFlash } from "@/components/motio
 import { FigureStrip, Frame, PageHeader } from "@/components/PageHeader";
 import { SignalBand } from "@/components/SignalBand";
 import { decodeGrid, decodeHeat, SLOT_NAMES } from "@/lib/frame";
-import { mb, pad2 } from "@/lib/format";
-import type { ProbeFrame } from "@/lib/types";
+import { ago, mb, pad2 } from "@/lib/format";
+import type { CloudCall, CloudLive, ProbeFrame } from "@/lib/types";
 
 // WebGL exists only in the browser: never rendered on the server (no hydration to mismatch).
 const Brain3D = dynamic(() => import("@/components/brain3d/Brain3D"), {
@@ -81,6 +81,7 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
 
   const offline = lastAt > 0 && now - lastAt > OFFLINE_MS;
   const m = frame?.model;
+  const cloudLive = frame?.cloud?.live.length ?? 0;
   const peak = Math.max(1, ...hist.gen);
   const sinceLabels = ["−120 S", "−90 S", "−60 S", "−30 S", "Now"];
 
@@ -88,7 +89,7 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
     <FadeIn>
       <PageHeader
         title="Model"
-        keyBlock={m ? (m.tier ?? m.kind) : "Off"}
+        keyBlock={m ? (m.tier ?? m.kind) : cloudLive ? "Cloud" : "Off"}
         meta={
           m ? (
             <>
@@ -99,7 +100,11 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
                 : `${m.n_layers} LAYERS · DENSE · ON GPU`}
             </>
           ) : lastAt ? (
-            "NO MODEL LOADED"
+            cloudLive ? (
+              "NO LOCAL MODEL · CLOUD ANSWERING"
+            ) : (
+              "NO MODEL LOADED"
+            )
           ) : (
             "WAITING FOR THE LAPTOP"
           )
@@ -146,6 +151,7 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
       {frame && (
         <div className={offline ? "opacity-60 transition-opacity duration-200" : "transition-opacity duration-200"}>
           <Figures f={frame} />
+          <Cloud f={frame} now={now} />
           <Slots f={frame} />
           {m && (m.kind === "dense" || (cells && frame.grid)) && (
             <section className="mt-8 px-3 pb-12 @3xl/main:px-6">
@@ -200,10 +206,141 @@ function Figures({ f }: { f: ProbeFrame }) {
     { label: "VRAM", value: mb(f.sys.vram_used_mb), sub: `OF ${mb(f.sys.vram_total_mb)}` },
     { label: "SSD read", value: f.sys.disk_read_mbs.toFixed(0), sub: "MB/S" },
   ];
+  if (f.cloud) {
+    const okN = f.cloud.recent.filter((c) => c.ok).length;
+    cells.push({
+      label: "Cloud",
+      value: f.cloud.up ? String(f.cloud.live.length) : "—",
+      sub: f.cloud.up ? `${okN}/${f.cloud.recent.length} OK RECENTLY` : "GATEWAY NOT RUNNING",
+      urgent: !f.cloud.up,
+    });
+  }
   return (
     <div className="mt-6">
       <FigureStrip cells={cells} />
     </div>
+  );
+}
+
+const BADGE = "data border border-rule px-1.5 py-0.5 text-[10px] tracking-[0.1em] uppercase text-muted-foreground";
+const CLOUD_HEAD =
+  "data grid h-9 items-center gap-4 border-y border-rule px-3 text-[11px] tracking-[0.14em] text-muted-foreground uppercase @3xl/main:px-6";
+
+/** Whole seconds up to a minute and a half, then minutes/hours: "12 S", "3 M". */
+function elapsed(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 90 ? `${s} S` : ago(ms).replace(/^(\d+)/, "$1 ").toUpperCase();
+}
+
+function Provider({ name, local }: { name: string; local: boolean }) {
+  return <span className={BADGE}>{local ? "Local" : name}</span>;
+}
+
+function Cloud({ f, now }: { f: ProbeFrame; now: number }) {
+  const c = f.cloud;
+  if (!c) return null;
+  if (!c.up) {
+    return (
+      <section className="mt-8">
+        <h2 className="signal-label px-3 pb-2 @3xl/main:px-6">
+          <span className="text-destructive">Gateway not running</span>
+        </h2>
+        <p className="border-y border-rule px-3 py-3 text-[13px] text-muted-foreground @3xl/main:px-6">gateway.ps1 starts it.</p>
+      </section>
+    );
+  }
+  const sig = `${c.live.length}:${c.recent[0]?.t ?? 0}`;
+  const cols = "grid-cols-[12px_minmax(0,1fr)_auto_64px]";
+  const recentCols = "grid-cols-[64px_minmax(0,1fr)_56px_72px_64px]";
+  return (
+    <section className="mt-8">
+      <h2 className="signal-label relative px-3 pb-2 @3xl/main:px-6">
+        <span className="text-foreground">Cloud</span> / gateway
+        <SignalFlash signature={sig} />
+      </h2>
+      <div role="table" aria-label="Running on the cloud now">
+        <div role="row" className={`${CLOUD_HEAD} ${cols}`}>
+          <span role="columnheader" className="sr-only">
+            Live
+          </span>
+          <span role="columnheader">Running now</span>
+          <span role="columnheader">Group</span>
+          <span role="columnheader">Elapsed</span>
+        </div>
+        {c.live.length === 0 && (
+          <div role="row" className="border-b border-border px-3 py-3 text-[13px] text-muted-foreground @3xl/main:px-6">
+            <span role="cell">Nothing running on the cloud right now.</span>
+          </div>
+        )}
+        {c.live.map((l: CloudLive, i) => (
+          <div
+            role="row"
+            key={`${l.since}-${l.group}-${i}`}
+            className={`relative grid min-h-10 ${cols} items-center gap-4 border-b border-border px-3 hover:bg-tile @3xl/main:px-6`}
+          >
+            <span role="cell" aria-label="Running" className="size-2 animate-pulse rounded-full" style={{ background: "var(--holo-1)" }} />
+            <span role="cell" className="flex min-w-0 items-center gap-3 text-[14px]">
+              <span className="truncate">{l.model}</span>
+              <Provider name={l.provider} local={l.local} />
+              <span className="truncate text-muted-foreground">{l.who}</span>
+            </span>
+            <span role="cell" className="data text-[12px] text-muted-foreground">
+              {l.group}
+            </span>
+            <span role="cell" className="data text-right text-[12px]">
+              {elapsed(now - l.since)}
+            </span>
+          </div>
+        ))}
+      </div>
+      {c.recent.length > 0 && (
+        <div role="table" aria-label="Recent cloud calls" className="mt-6">
+          <div role="row" className={`${CLOUD_HEAD} ${recentCols}`}>
+            <span role="columnheader">Recent</span>
+            <span role="columnheader">Model</span>
+            <span role="columnheader" className="text-right">
+              Time
+            </span>
+            <span role="columnheader" className="text-right">
+              Tokens
+            </span>
+            <span role="columnheader" className="text-right">
+              Ended
+            </span>
+          </div>
+          {c.recent.map((r: CloudCall, i) => (
+            <div
+              role="row"
+              key={`${r.t}-${r.group}-${i}`}
+              className={`grid min-h-10 ${recentCols} items-center gap-4 border-b border-border px-3 py-1 hover:bg-tile @3xl/main:px-6 ${
+                r.ok ? "" : "text-destructive"
+              }`}
+            >
+              <span role="cell" className="data text-[12px] tracking-[0.1em]">
+                {r.ok ? "OK" : "FAILED"}
+              </span>
+              <span role="cell" className="min-w-0 text-[14px]">
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className="truncate">{r.model}</span>
+                  <Provider name={r.provider} local={r.local} />
+                  <span className={`truncate ${r.ok ? "text-muted-foreground" : ""}`}>{r.who}</span>
+                </span>
+                {!r.ok && r.err && <span className="data block truncate text-[11px]">{r.err}</span>}
+              </span>
+              <span role="cell" className="data text-right text-[12px]">
+                {r.ms == null ? "—" : `${(r.ms / 1000).toFixed(1)} S`}
+              </span>
+              <span role="cell" className="data text-right text-[12px]">
+                {r.out == null ? "—" : `${r.out} TOK`}
+              </span>
+              <span role="cell" className="data text-right text-[12px]">
+                {ago(now - r.t).toUpperCase()} AGO
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

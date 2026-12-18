@@ -81,7 +81,29 @@ export type ProbeFrame = {
    * read), so a reply shorter than a frame still shows. last_ms is null before any work was seen.
    */
   act?: { tps: number; phase: "gen" | "reading" | "idle"; last_ms: number | null; gen_n?: number; prompt_n?: number; busy_ms?: number };
+  /** The LiteLLM gateway's calls (CORE-137): what runs now and the last few finished. Missing from an older probe. */
+  cloud?: CloudInfo;
 };
+
+/** A cloud (gateway) call still running. `since` is epoch ms. */
+export type CloudLive = { group: string; model: string; provider: string; local: boolean; who: string; since: number };
+
+/** A finished gateway call. `t` is epoch ms when it ended; ms, ttft_ms and out may be null; err is a class + status, never a message. */
+export type CloudCall = {
+  group: string;
+  model: string;
+  provider: string;
+  local: boolean;
+  who: string;
+  t: number;
+  ok: boolean;
+  ms: number | null;
+  ttft_ms: number | null;
+  out: number | null;
+  err: string | null;
+};
+
+export type CloudInfo = { up: boolean; live: CloudLive[]; recent: CloudCall[] };
 
 /**
  * One memory lookup by max, from pipo_probe.py on channel private-pipo-memory, event "recall".

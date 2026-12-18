@@ -7,7 +7,11 @@ points here (127.0.0.1:8083). For each chat request this gate checks llama-serve
 If so, it forwards the request with id_slot=1 (Hermes/brain slot; max keeps slot 0 and its cache) and
 streams the reply back. Otherwise it answers 429 immediately, and LiteLLM falls back to "sched-cloud".
 Router down -> 503; prompt too big for the local context -> 503; both fall back too (CORE-124).
-Loopback only. Usage: python local_gate.py [--port 8083] [--router-port 8080]
+Prompt too slow for the local model -> 503 before it starts: a full OpenClaw prompt (~160 tool schemas)
+takes minutes to prefill on the 4B model, longer than OpenClaw's 120 s idle timeout, and slows max's
+slot meanwhile. Requests above --max-prompt-tokens (estimated) go to the cloud at once, and a local
+attempt that sends nothing for --first-byte-s is dropped (llama-server stops on disconnect) -> 503.
+Loopback only. Usage: python local_gate.py [--port 8083] [--router-port 8080] [--max-prompt-tokens N]
 """
 import argparse
 import http.client
@@ -24,7 +28,14 @@ MODEL = "qwen3.5-4b"
 SLOT = 1
 ROUTER = ["127.0.0.1", 8080]
 LOG = Path(__file__).resolve().parent / "logs" / "local-gate.log"
+LIMITS = {"max_prompt_tokens": 12000, "first_byte_s": 100}   # set from the command line
 _inflight = threading.Lock()
+
+
+def est_tokens(req):
+    """Rough prompt size: ~3.5 characters per token over messages and tool schemas."""
+    text = json.dumps(req.get("messages", []), ensure_ascii=False) + json.dumps(req.get("tools", []), ensure_ascii=False)
+    return int(len(text) / 3.5)
 
 
 def log(msg):
@@ -95,13 +106,17 @@ class Gate(BaseHTTPRequestHandler):
         if not _inflight.acquire(blocking=False):
             return self._refuse(429, "another scheduled job holds the local slot")
         try:
-            why = refuse_reason()
-            if why:
-                return self._refuse(*why)
             try:
                 req = json.loads(body)
             except ValueError:
                 return self._reply(400, {"error": {"message": "bad json"}})
+            tokens = est_tokens(req)
+            if tokens > LIMITS["max_prompt_tokens"]:
+                return self._refuse(503, f"prompt ~{tokens} tokens, over the local budget {LIMITS['max_prompt_tokens']}")
+            why = refuse_reason()
+            if why:
+                return self._refuse(*why)
+            self.tokens = tokens
             req["model"] = MODEL
             req["id_slot"] = SLOT
             req.setdefault("chat_template_kwargs", {})["enable_thinking"] = False
@@ -114,11 +129,15 @@ class Gate(BaseHTTPRequestHandler):
         headers = {"Content-Type": "application/json"}
         if self.headers.get("Authorization"):
             headers["Authorization"] = self.headers["Authorization"]
-        conn = http.client.HTTPConnection(ROUTER[0], ROUTER[1], timeout=3600)
+        # first-byte timeout: nothing for first_byte_s -> drop it (llama-server stops) and let the cloud take it
+        conn = http.client.HTTPConnection(ROUTER[0], ROUTER[1], timeout=LIMITS["first_byte_s"])
         sent = False
         try:
             conn.request("POST", "/v1/chat/completions", body=body, headers=headers)
+            sock = conn.sock   # getresponse() may drop conn.sock (Connection: close); the reply still uses it
             resp = conn.getresponse()
+            first = resp.read1(65536) if stream and resp.status == 200 else b""
+            sock.settimeout(3600)   # first byte arrived: no limit on the rest
             if resp.status != 200:
                 data = resp.read()
                 text = data.decode("utf-8", "replace")
@@ -134,7 +153,7 @@ class Gate(BaseHTTPRequestHandler):
                 self.end_headers()
                 sent = True
                 while True:
-                    chunk = resp.read1(65536)
+                    chunk, first = (first, b"") if first else (resp.read1(65536), b"")
                     if not chunk:
                         break
                     self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
@@ -146,9 +165,16 @@ class Gate(BaseHTTPRequestHandler):
                 self.end_headers()
                 sent = True
                 self.wfile.write(data)
-            log(f"200 local slot {SLOT} stream={stream} {time.time() - t0:.1f}s")
-        except OSError as e:
-            log(f"upstream error {e}")
+            log(f"200 local slot {SLOT} stream={stream} ~{getattr(self, 'tokens', 0)} tokens {time.time() - t0:.1f}s")
+        except TimeoutError:
+            log(f"no first byte in {LIMITS['first_byte_s']}s (~{getattr(self, 'tokens', 0)} tokens): dropped")
+            if not sent:
+                try:
+                    self._refuse(503, "local model too slow for this prompt")
+                except OSError:
+                    pass
+        except Exception as e:   # OSError and anything unexpected: log it, answer 503 if nothing was sent
+            log(f"upstream error {type(e).__name__}: {e}")
             if not sent:
                 try:
                     self._refuse(503, f"router unreachable: {e}")
@@ -162,8 +188,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8083)
     ap.add_argument("--router-port", type=int, default=8080)   # tests: a closed port = "local down"
+    ap.add_argument("--max-prompt-tokens", type=int, default=LIMITS["max_prompt_tokens"])
+    ap.add_argument("--first-byte-s", type=int, default=LIMITS["first_byte_s"])   # < OpenClaw's 120 s idle timeout
     a = ap.parse_args()
     ROUTER[1] = a.router_port
+    LIMITS["max_prompt_tokens"], LIMITS["first_byte_s"] = a.max_prompt_tokens, a.first_byte_s
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Gate)   # loopback only
     log(f"local gate on 127.0.0.1:{a.port} -> 127.0.0.1:{a.router_port} ({MODEL}, slot {SLOT})")
     try:

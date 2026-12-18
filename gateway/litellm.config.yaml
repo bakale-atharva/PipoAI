@@ -153,6 +153,10 @@ model_list:
       api_key: pipopiler-local
       max_parallel_requests: 1
       timeout: 900
+    # "busy" (429/503 from the gate) is normal here: never cool the local route down, or every
+    # scheduled job would skip local for cooldown_time after one busy moment
+    model_info:
+      cooldown_time: 0
 
   - model_name: sched-cloud
     litellm_params:

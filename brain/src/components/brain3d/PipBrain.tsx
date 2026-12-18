@@ -97,19 +97,26 @@ export function PipView({
   heat,
   win,
   label,
+  drawable,
 }: {
   frame: ProbeFrame;
   cells: Uint8Array | null;
   heat: Uint8Array | null;
   win: Window;
   label: string;
+  /** false while no model is loaded (e.g. during a reload): show a note instead of the brain */
+  drawable: boolean;
 }) {
   const tps = frame.llm.gen_tps ? frame.llm.gen_tps.toFixed(1) : "0";
   const cloudLive = frame.cloud?.live.length ?? 0;
 
   return createPortal(
     <div className="flex h-screen w-screen flex-col bg-background text-foreground">
-      <Brain3D frame={frame} cells={cells} heat={heat} hostWindow={win} />
+      {drawable ? (
+        <Brain3D frame={frame} cells={cells} heat={heat} hostWindow={win} />
+      ) : (
+        <div className="signal-label grid min-h-0 flex-1 place-items-center p-6 text-center">No local model loaded</div>
+      )}
       <div className="data shrink-0 border-t border-rule px-3 py-2 text-[11px] leading-5 tracking-[0.1em] uppercase">
         <div className="truncate text-foreground">{label}</div>
         <div className="text-muted-foreground">{tps} TOK/S</div>

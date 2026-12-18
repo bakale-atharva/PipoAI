@@ -159,21 +159,22 @@ export default function Brain3D({
 /** Drives R3F manually from the PiP window's own rAF so backgrounding the main tab doesn't freeze animation. */
 function HostLoop({ win, active }: { win: Window; active: boolean }) {
   const advance = useThree((s) => s.advance);
-  const clock = useThree((s) => s.clock);
+  const get = useThree((s) => s.get);
   useEffect(() => {
     if (!active) return;
     let id = 0;
     let t0: number | null = null;
-    const base = clock.elapsedTime;
+    const base = get().clock.elapsedTime;
     function tick(t: number) {
       if (t0 === null) t0 = t;
       // R3F frameloop="never" derives delta from timestamp - clock.elapsedTime (seconds).
+      // the store's advance is bound to this canvas's root only
       advance(base + (t - t0) / 1000);
       id = win.requestAnimationFrame(tick);
     }
     id = win.requestAnimationFrame(tick);
     return () => win.cancelAnimationFrame(id);
-  }, [win, active, advance, clock]);
+  }, [win, active, advance, get]);
   return null;
 }
 

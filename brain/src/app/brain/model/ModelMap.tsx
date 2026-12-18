@@ -181,6 +181,17 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
           <Figures f={frame} />
           <Cloud f={frame} now={now} />
           <Slots f={frame} />
+          {/* outside the brain section, so the window keeps its strip (and says so) while no model is loaded */}
+          {pip.win && (
+            <PipView
+              frame={frame}
+              cells={cells}
+              heat={heat}
+              win={pip.win}
+              label={modelLabel}
+              drawable={!!m && (m.kind === "dense" || (!!cells && !!frame.grid))}
+            />
+          )}
           {m && (m.kind === "dense" || (cells && frame.grid)) && (
             <section className="mt-8 px-3 pb-12 @3xl/main:px-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
@@ -212,7 +223,6 @@ export default function ModelMap({ pusherKey, cluster }: { pusherKey: string; cl
               ) : (
                 <DenseTable f={frame} />
               )}
-              {pip.win && <PipView frame={frame} cells={cells} heat={heat} win={pip.win} label={modelLabel} />}
               <p className="mt-4 max-w-[72ch] text-[13px] leading-6 text-muted-foreground">
                 {m.kind === "moe"
                   ? `Each turning band of circuit traces is one layer, L00 innermost, and the bands spin faster while tokens flow; each short piece of trace on a band is one helper (expert): dashed when its weights are only on the SSD, solid orange with pads when they are in RAM. ${

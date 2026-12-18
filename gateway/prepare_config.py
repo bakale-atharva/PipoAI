@@ -90,9 +90,10 @@ def build_runtime_config(src: Path, dst: Path, skip_nvidia_probe: bool = False) 
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     # LiteLLM imports litellm_settings.callbacks modules from the directory of the config it started with.
-    cb = src.parent / "pipo_activity.py"
-    if cb.exists():
-        shutil.copy2(cb, dst.parent / "pipo_activity.py")
+    for mod in ("pipo_activity.py", "decide.py"):
+        cb = src.parent / mod
+        if cb.exists():
+            shutil.copy2(cb, dst.parent / mod)
     names = sorted({e.get("model_name", "") for e in kept})
     print(f"gateway config: {len(kept)} deployment(s), groups: {', '.join(names)}", flush=True)
     if picked_nemotron:

@@ -11,18 +11,56 @@ Never raises, never blocks: every hook is wrapped in try/except and does no netw
 The module is loaded via litellm_settings.callbacks; prepare_config.py copies it next to the runtime
 config (gateway/logs/) because LiteLLM resolves it relative to the config file it was started with.
 """
+import asyncio
 import json
 import os
+import sys
 import threading
 import time
 from pathlib import Path
 
 from litellm.integrations.custom_logger import CustomLogger
 
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+try:
+    import decide
+except Exception:
+    decide = None
+
 _DIR = Path.home() / ".pipoai-brain" / "gateway"
 _FILE = _DIR / "activity.jsonl"
 _MAX_BYTES = 2 * 1024 * 1024
 _LOCK = threading.Lock()
+_MAX_ROUTE_QUESTIONS = {
+    "route": {
+        "type": "choice",
+        "instructions": "Which model tier is best for this user message?",
+        "criteria": {
+            "local_fast": "Short chat, quick greeting, simple factual question, or tiny rewrite.",
+            "cloud": "Normal work: multi-step tasks, tool calls, coding, web research, or reasoning.",
+            "local_hard": "Private or sensitive personal request that is also complex.",
+        },
+    }
+}
+
+
+def _last_user_message(messages) -> str:
+    """Return only the last user message text, trimmed to 1,500 chars."""
+    if not isinstance(messages, list):
+        return ""
+    for m in reversed(messages):
+        if not isinstance(m, dict) or m.get("role") != "user":
+            continue
+        content = m.get("content")
+        if isinstance(content, str):
+            return content[:1500]
+        if isinstance(content, list):
+            parts = [p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text"]
+            return "".join(parts)[:1500]
+        return ""
+    return ""
 
 
 def _write(rec: dict) -> None:
@@ -81,7 +119,7 @@ class PipoActivity(CustomLogger):
     def _start(self, model, kwargs):
         cid = kwargs.get("litellm_call_id")
         if not cid or cid in self._started:
-            return
+            return False, None, ""
         if len(self._started) > 5000:
             self._started.clear()
         self._started.add(cid)
@@ -89,16 +127,19 @@ class PipoActivity(CustomLogger):
         md = lp.get("metadata") or {}
         hdrs = (lp.get("proxy_server_request") or {}).get("headers") or {}
         api_base = lp.get("api_base") or kwargs.get("api_base")
+        group = md.get("model_group")
+        ua = str(hdrs.get("user-agent") or "")
         _write({
             "e": "start",
             "id": cid,
             "t": int(time.time() * 1000),
-            "group": md.get("model_group"),
+            "group": group,
             "model": model or kwargs.get("model"),
             "provider": kwargs.get("custom_llm_provider") or lp.get("custom_llm_provider"),
             "local": _is_local(api_base),
-            "ua": str(hdrs.get("user-agent") or "")[:60],
+            "ua": ua[:60],
         })
+        return True, group, ua
 
     def log_pre_api_call(self, model, messages, kwargs):
         try:
@@ -106,9 +147,23 @@ class PipoActivity(CustomLogger):
         except Exception:
             pass
 
+    async def _shadow_decide(self, loop, msg: str) -> None:
+        try:
+            await loop.run_in_executor(
+                None,
+                lambda: decide.decide(msg, _MAX_ROUTE_QUESTIONS, use="max-route-shadow"),
+            )
+        except Exception:
+            pass
+
     async def async_log_pre_api_call(self, model, messages, kwargs):
         try:
-            self._start(model, kwargs)
+            is_new, group, ua = self._start(model, kwargs)
+            if is_new and group == "nemotron" and "OpenAI/JS" in ua and decide is not None:
+                msg = _last_user_message(messages if messages is not None else kwargs.get("messages"))
+                if msg.strip():
+                    loop = asyncio.get_running_loop()
+                    loop.create_task(self._shadow_decide(loop, msg))
         except Exception:
             pass
 

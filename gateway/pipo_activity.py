@@ -11,7 +11,6 @@ Never raises, never blocks: every hook is wrapped in try/except and does no netw
 The module is loaded via litellm_settings.callbacks; prepare_config.py copies it next to the runtime
 config (gateway/logs/) because LiteLLM resolves it relative to the config file it was started with.
 """
-import asyncio
 import json
 import os
 import sys
@@ -142,35 +141,36 @@ class PipoActivity(CustomLogger):
         })
         return True, group, ua
 
+    def _maybe_shadow(self, is_new, group, ua, messages, kwargs):
+        """max's messages (group nemotron, OpenAI JS client): ask the Decision model in a background
+        thread whether it could have stayed local. Logged only; never awaited, never reroutes."""
+        if not (is_new and group == "nemotron" and "OpenAI/JS" in ua and decide is not None):
+            return
+        msg = _last_user_message(messages if messages is not None else kwargs.get("messages"))
+        # one reply makes many model calls (one per tool step) with the same last user
+        # message: decide once per new message, not once per call
+        key = hash(msg)
+        if not msg.strip() or key in self._decided:
+            return
+        if len(self._decided) > 500:
+            self._decided.clear()
+        self._decided.add(key)
+        threading.Thread(
+            target=decide.decide, args=(msg, _MAX_ROUTE_QUESTIONS),
+            kwargs={"use": "max-route-shadow"}, daemon=True,
+        ).start()
+
+    # LiteLLM's proxy calls the sync hook first, and whichever hook sees a call first marks it
+    # started, so both hooks must be able to start the shadow decision.
     def log_pre_api_call(self, model, messages, kwargs):
         try:
-            self._start(model, kwargs)
-        except Exception:
-            pass
-
-    async def _shadow_decide(self, loop, msg: str) -> None:
-        try:
-            await loop.run_in_executor(
-                None,
-                lambda: decide.decide(msg, _MAX_ROUTE_QUESTIONS, use="max-route-shadow"),
-            )
+            self._maybe_shadow(*self._start(model, kwargs), messages, kwargs)
         except Exception:
             pass
 
     async def async_log_pre_api_call(self, model, messages, kwargs):
         try:
-            is_new, group, ua = self._start(model, kwargs)
-            if is_new and group == "nemotron" and "OpenAI/JS" in ua and decide is not None:
-                msg = _last_user_message(messages if messages is not None else kwargs.get("messages"))
-                # one reply makes many model calls (one per tool step) with the same last user
-                # message: decide once per new message, not once per call
-                key = hash(msg)
-                if msg.strip() and key not in self._decided:
-                    if len(self._decided) > 500:
-                        self._decided.clear()
-                    self._decided.add(key)
-                    loop = asyncio.get_running_loop()
-                    loop.create_task(self._shadow_decide(loop, msg))
+            self._maybe_shadow(*self._start(model, kwargs), messages, kwargs)
         except Exception:
             pass
 

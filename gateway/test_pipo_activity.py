@@ -94,5 +94,35 @@ class TestPipoActivityShadow(unittest.TestCase):
         self.assertEqual(use, "max-route-shadow")
 
 
+    def test_sync_hook_first_still_decides(self):
+        """LiteLLM's proxy calls log_pre_api_call before async_log_pre_api_call for the same call."""
+        calls = []
+        kwargs = {
+            "litellm_call_id": "call-sync",
+            "litellm_params": {
+                "metadata": {"model_group": "nemotron"},
+                "proxy_server_request": {"headers": {"user-agent": "OpenAI/JS 4.80.0"}},
+            },
+        }
+        messages = [{"role": "user", "content": "What is 2+2?"}]
+
+        def fake_decide(state, questions, timeout=2.0, use=""):
+            calls.append(use)
+
+        async def run():
+            logger = pipo_activity.PipoActivity()
+            logger.log_pre_api_call("nemotron", messages, kwargs)
+            await logger.async_log_pre_api_call("nemotron", messages, kwargs)
+            await asyncio.sleep(0.1)
+
+        with (
+            patch.object(pipo_activity, "_DIR", Path(self.tmp.name)),
+            patch.object(pipo_activity, "_FILE", self.activity_file),
+            patch.object(pipo_activity.decide, "decide", side_effect=fake_decide),
+        ):
+            asyncio.run(run())
+        self.assertEqual(calls, ["max-route-shadow"])
+
+
 if __name__ == "__main__":
     unittest.main()

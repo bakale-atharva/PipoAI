@@ -13,6 +13,8 @@ $gwPort  = 4000
 $base    = "http://${gwHost}:${gwPort}"
 $gatePort = 8083
 $gateLog  = Join-Path $logsDir 'local-gate.out.log'
+$doorPort = 4100
+$doorLog  = Join-Path $logsDir 'remote-door.out.log'
 
 function Stop-Gateway {
     $ids = @()
@@ -33,6 +35,8 @@ function Stop-Gateway {
     }
     $gate = Get-NetTCPConnection -LocalAddress $gwHost -LocalPort $gatePort -State Listen -EA 0 | Select-Object -ExpandProperty OwningProcess -Unique
     foreach ($id in @($gate)) { if ($id) { Stop-Process -Id $id -Force -EA 0; Write-Host "gateway: stopped local gate $id" } }
+    $door = Get-NetTCPConnection -LocalAddress $gwHost -LocalPort $doorPort -State Listen -EA 0 | Select-Object -ExpandProperty OwningProcess -Unique
+    foreach ($id in @($door)) { if ($id) { Stop-Process -Id $id -Force -EA 0; Write-Host "gateway: stopped remote door $id" } }
     Remove-Item $pidFile -EA 0
     if (-not $ids) { Write-Host 'gateway: not running' }
 }
@@ -88,12 +92,26 @@ if (-not (Get-NetTCPConnection -LocalAddress $gwHost -LocalPort $gatePort -State
     Write-Host "gateway: local gate starting on ${gwHost}:${gatePort}"
 }
 
+function Start-Door {
+    $venvPyDoor = Join-Path $gwDir '.venv\Scripts\python.exe'
+    if (-not (Get-NetTCPConnection -LocalAddress $gwHost -LocalPort $doorPort -State Listen -EA 0) -and (Test-Path $venvPyDoor)) {
+        $qq = { param($s) if ($s -match '[\s"]') { '"' + ($s -replace '"', '\"') + '"' } else { $s } }
+        $doorCmd = (& $qq $venvPyDoor) + ' ' + (& $qq (Join-Path $gwDir 'remote_door.py')) + " serve --port $doorPort > `"$doorLog`" 2>&1"
+        Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', $doorCmd) -WorkingDirectory $gwDir -WindowStyle Hidden | Out-Null
+        Write-Host "gateway: remote door starting on ${gwHost}:${doorPort}"
+    }
+}
+
 # Already healthy?
 $up = try {
     $null = Invoke-RestMethod "$base/v1/models" -Headers @{ Authorization = "Bearer $masterKey" } -TimeoutSec 2
     $true
 } catch { $false }
-if ($up) { Write-Host "gateway: already running at $base/v1"; exit 0 }
+if ($up) {
+    Start-Door
+    Write-Host "gateway: already running at $base/v1"
+    exit 0
+}
 
 $venvPy   = Join-Path $gwDir '.venv\Scripts\python.exe'
 $litellm  = Join-Path $gwDir '.venv\Scripts\litellm.exe'
@@ -142,6 +160,7 @@ while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec) {
             if ($procId) { Set-Content $pidFile $procId -Encoding utf8NoBOM }
             $names = @($models.data | ForEach-Object id) -join ', '
             Write-Host ("gateway: ready at {0}/v1 (pid {1}, {2:N1}s): {3}" -f $base, $procId, $sw.Elapsed.TotalSeconds, $names)
+            Start-Door
             exit 0
         }
     } catch {}

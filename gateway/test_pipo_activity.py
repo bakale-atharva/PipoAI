@@ -72,6 +72,14 @@ class TestPipoActivityShadow(unittest.TestCase):
             )
             await asyncio.sleep(0.05)
 
+            # max's next tool step: a new call, same user message -> no second decision
+            await logger.async_log_pre_api_call(
+                "nemotron",
+                messages + [{"role": "assistant", "content": "calling a tool"}],
+                {**kwargs, "litellm_call_id": "call-4"},
+            )
+            await asyncio.sleep(0.25)
+
         with (
             patch.object(pipo_activity, "_DIR", Path(self.tmp.name)),
             patch.object(pipo_activity, "_FILE", self.activity_file),

@@ -131,6 +131,7 @@ export async function evaluateToolCall({
   logFile = DEFAULT_LOG_FILE,
   fetchImpl = globalThis.fetch,
   timeoutMs = 2000,
+  onShadow,
 }) {
   const normalizedMode = String(mode || "shadow").trim().toLowerCase();
   if (normalizedMode === "off") {
@@ -156,11 +157,45 @@ export async function evaluateToolCall({
 
   const state = buildToolGateState(userRequest, event.toolName, event.params);
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  // shadow: never hold the tool call up; decide in the background and only log
+  const shadow = normalizedMode !== "on";
   const signal =
-    abortSignal && typeof AbortSignal.any === "function"
+    !shadow && abortSignal && typeof AbortSignal.any === "function"
       ? AbortSignal.any([timeoutSignal, abortSignal])
       : timeoutSignal;
+  const pending = askDecision({ state, signal, apiKey, url, fetchImpl, baseLog, t0, logFile });
+  if (shadow) {
+    pending.catch(() => {});
+    onShadow?.(pending);   // tests wait on it; the tool call itself never does
+    return undefined;
+  }
+  const p = await pending;
+  if (p === undefined) return undefined;
+  const would = classifyProbability(p);
+  const pText = p.toFixed(2);
+  if (would === "approve") {
+    const reason = `Decision model unsure (p=${pText})`;
+    return {
+      requireApproval: {
+        title: `Approve ${event.toolName}?`.slice(0, 80),
+        description: `${reason}. Review before running ${event.toolName}.`.slice(0, 512),
+        severity: "warning",
+        allowedDecisions: ["allow-once", "deny"],
+        timeoutMs: 120_000,
+      },
+    };
+  }
+  if (would === "block") {
+    return {
+      block: true,
+      blockReason: `Decision model judged this unsafe (p=${pText}); ask the owner`,
+    };
+  }
+  return undefined;
+}
 
+/** Calls NVIDIA, logs the outcome, and resolves to p(safe) or undefined on any failure. */
+async function askDecision({ state, signal, apiKey, url, fetchImpl, baseLog, t0, logFile }) {
   let p;
   try {
     const resp = await fetchImpl(url, {
@@ -216,29 +251,5 @@ export async function evaluateToolCall({
     },
     logFile,
   );
-
-  if (normalizedMode !== "on") {
-    return undefined;
-  }
-
-  const pText = p.toFixed(2);
-  if (would === "approve") {
-    const reason = `Decision model unsure (p=${pText})`;
-    return {
-      requireApproval: {
-        title: `Approve ${event.toolName}?`.slice(0, 80),
-        description: `${reason}. Review before running ${event.toolName}.`.slice(0, 512),
-        severity: "warning",
-        allowedDecisions: ["allow-once", "deny"],
-        timeoutMs: 120_000,
-      },
-    };
-  }
-  if (would === "block") {
-    return {
-      block: true,
-      blockReason: `Decision model judged this unsafe (p=${pText}); ask the owner`,
-    };
-  }
-  return undefined;
+  return p;
 }

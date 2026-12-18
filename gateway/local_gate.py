@@ -147,6 +147,9 @@ class Gate(BaseHTTPRequestHandler):
             tokens = est_tokens(req)
             if tokens > LIMITS["max_prompt_tokens"]:
                 return self._refuse(503, f"prompt ~{tokens} tokens, over the local budget {LIMITS['max_prompt_tokens']}")
+            why = refuse_reason()   # local and quick: no point asking NVIDIA when the slot is busy anyway
+            if why:
+                return self._refuse(*why)
             if DECIDE_ENABLED["on"]:
                 msg = last_user_message(req.get("messages", []))
                 if msg.strip():
@@ -155,9 +158,6 @@ class Gate(BaseHTTPRequestHandler):
                         p = ans["local_ok"].get("noul")
                         if isinstance(p, (int, float)) and p < LOCAL_OK_THRESHOLD:
                             return self._refuse(503, "decision: needs a bigger model")
-            why = refuse_reason()
-            if why:
-                return self._refuse(*why)
             self.tokens = tokens
             req["model"] = MODEL
             req["id_slot"] = SLOT

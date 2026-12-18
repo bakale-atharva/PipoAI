@@ -114,6 +114,7 @@ class PipoActivity(CustomLogger):
     def __init__(self):
         super().__init__()
         self._started = set()
+        self._decided = set()   # hashes of max's user messages already sent to the shadow router
 
     # ---- start ----
     def _start(self, model, kwargs):
@@ -161,7 +162,13 @@ class PipoActivity(CustomLogger):
             is_new, group, ua = self._start(model, kwargs)
             if is_new and group == "nemotron" and "OpenAI/JS" in ua and decide is not None:
                 msg = _last_user_message(messages if messages is not None else kwargs.get("messages"))
-                if msg.strip():
+                # one reply makes many model calls (one per tool step) with the same last user
+                # message: decide once per new message, not once per call
+                key = hash(msg)
+                if msg.strip() and key not in self._decided:
+                    if len(self._decided) > 500:
+                        self._decided.clear()
+                    self._decided.add(key)
                     loop = asyncio.get_running_loop()
                     loop.create_task(self._shadow_decide(loop, msg))
         except Exception:

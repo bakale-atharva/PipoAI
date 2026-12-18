@@ -24,6 +24,32 @@ test("isRiskyTool matches risky tools and skips safe or in-workspace writes", ()
   );
 });
 
+test("shadow mode returns before a slow decision finishes", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pipo-decide-test-"));
+  try {
+    let pending;
+    const t0 = Date.now();
+    const res = await evaluateToolCall({
+      event: { toolName: "exec", params: { command: "ls" } },
+      userRequest: "list files",
+      workspaceDir: WORKSPACE,
+      mode: "shadow",
+      apiKey: "nvapi-fake",
+      logFile: path.join(dir, "decisions.jsonl"),
+      onShadow: (p) => {
+        pending = p;
+      },
+      fetchImpl: () =>
+        new Promise((r) => setTimeout(() => r({ ok: true, json: async () => ({ answers: { safe_to_run: { noul: 0.9 } } }) }), 300)),
+    });
+    assert.equal(res, undefined);
+    assert.ok(Date.now() - t0 < 100, "the tool call is not held up");
+    assert.equal(await pending, 0.9);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("classifyProbability applies exact thresholds", () => {
   assert.equal(classifyProbability(0.85), "allow");
   assert.equal(classifyProbability(0.95), "allow");
@@ -37,11 +63,15 @@ test("shadow mode allows unsafe call and logs without state", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pipo-decide-test-"));
   const logFile = path.join(dir, "decisions.jsonl");
   try {
+    let pending;
     const res = await evaluateToolCall({
       event: { toolName: "exec", params: { command: "rm -rf /tmp/SECRET_ARG" } },
       userRequest: "SECRET_USER_REQUEST",
       workspaceDir: WORKSPACE,
       mode: "shadow",
+      onShadow: (p) => {
+        pending = p;
+      },
       apiKey: "nvapi-fake",
       logFile,
       fetchImpl: async (_url, init) => {
@@ -55,6 +85,8 @@ test("shadow mode allows unsafe call and logs without state", async () => {
       },
     });
     assert.equal(res, undefined);
+    assert.ok(pending, "shadow mode decides in the background");
+    await pending;
     const line = fs.readFileSync(logFile, "utf8").trim();
     assert.equal(line.includes("SECRET_USER_REQUEST"), false);
     assert.equal(line.includes("SECRET_ARG"), false);

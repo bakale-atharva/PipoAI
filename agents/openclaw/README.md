@@ -36,13 +36,13 @@ Manage jobs at `/brain/scheduled` on the Brain dashboard. From there you can:
 - pick each job's model
 - turn jobs on and off, run them now, edit their schedule, create and delete them
 
-Edits made while the laptop is off wait until it's back.
+Edits made while the laptop is off wait until it's back. The plan, with its known limits, is
+[.plans/SCHEDULEDTASKS.md](../../.plans/SCHEDULEDTASKS.md).
 
 The Model page (`/brain/model`) shows the gateway's live calls in its Cloud section: which model is
 answering now, for whom, and the last few calls. `gateway/pipo_activity.py` writes them to
 `~/.pipoai-brain/gateway/activity.jsonl` without prompts or replies, and the probe reads that file
-while the page is open. The plan, with its known limits, is
-[.plans/SCHEDULEDTASKS.md](../../.plans/SCHEDULEDTASKS.md).
+while the page is open. Plan: [.plans/CLOUDVIEW.md](../../.plans/CLOUDVIEW.md).
 
 ## Models (phase 7)
 

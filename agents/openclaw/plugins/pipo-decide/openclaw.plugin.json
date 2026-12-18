@@ -1,0 +1,18 @@
+{
+  "id": "pipo-decide",
+  "name": "Pipo Decide",
+  "description": "Nemotron 3.5 Decision safety gate for risky tool calls.",
+  "version": "1.0.0",
+  "categories": ["other"],
+  "contracts": {
+    "conversationAccess": ["read"]
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
+}

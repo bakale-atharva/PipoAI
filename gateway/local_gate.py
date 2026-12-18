@@ -24,12 +24,46 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+try:
+    import decide
+except ImportError:
+    from . import decide
+
 MODEL = "qwen3.5-4b"
 SLOT = 1
 ROUTER = ["127.0.0.1", 8080]
 LOG = Path(__file__).resolve().parent / "logs" / "local-gate.log"
 LIMITS = {"max_prompt_tokens": 12000, "first_byte_s": 100}   # set from the command line
+DECIDE_ENABLED = {"on": False}
+LOCAL_OK_THRESHOLD = 0.35
+LOCAL_OK_QUESTION = {
+    "local_ok": {
+        "type": "noul",
+        "instructions": "Can a small 4B local model answer this well?",
+        "criteria": {
+            "true": "Short, simple, chatty, or a small rewrite or summary.",
+            "false": "Needs deep reasoning, long code, current facts, or many tool calls.",
+        },
+    }
+}
 _inflight = threading.Lock()
+
+
+def last_user_message(messages) -> str:
+    """Return only the last user message text, trimmed to 1,500 chars."""
+    if not isinstance(messages, list):
+        return ""
+    for m in reversed(messages):
+        if not isinstance(m, dict) or m.get("role") != "user":
+            continue
+        content = m.get("content")
+        if isinstance(content, str):
+            return content[:1500]
+        if isinstance(content, list):
+            parts = [p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text"]
+            return "".join(parts)[:1500]
+        return ""
+    return ""
 
 
 def est_tokens(req):
@@ -113,9 +147,17 @@ class Gate(BaseHTTPRequestHandler):
             tokens = est_tokens(req)
             if tokens > LIMITS["max_prompt_tokens"]:
                 return self._refuse(503, f"prompt ~{tokens} tokens, over the local budget {LIMITS['max_prompt_tokens']}")
-            why = refuse_reason()
+            why = refuse_reason()   # local and quick: no point asking NVIDIA when the slot is busy anyway
             if why:
                 return self._refuse(*why)
+            if DECIDE_ENABLED["on"]:
+                msg = last_user_message(req.get("messages", []))
+                if msg.strip():
+                    ans = decide.decide(msg, LOCAL_OK_QUESTION, use="local-route")
+                    if ans and isinstance(ans.get("local_ok"), dict):
+                        p = ans["local_ok"].get("noul")
+                        if isinstance(p, (int, float)) and p < LOCAL_OK_THRESHOLD:
+                            return self._refuse(503, "decision: needs a bigger model")
             self.tokens = tokens
             req["model"] = MODEL
             req["id_slot"] = SLOT
@@ -190,9 +232,11 @@ def main():
     ap.add_argument("--router-port", type=int, default=8080)   # tests: a closed port = "local down"
     ap.add_argument("--max-prompt-tokens", type=int, default=LIMITS["max_prompt_tokens"])
     ap.add_argument("--first-byte-s", type=int, default=LIMITS["first_byte_s"])   # < OpenClaw's 120 s idle timeout
+    ap.add_argument("--decide", action="store_true", help="Route complex prompts to cloud via Nemotron Decision 8B")
     a = ap.parse_args()
     ROUTER[1] = a.router_port
     LIMITS["max_prompt_tokens"], LIMITS["first_byte_s"] = a.max_prompt_tokens, a.first_byte_s
+    DECIDE_ENABLED["on"] = bool(a.decide)
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Gate)   # loopback only
     log(f"local gate on 127.0.0.1:{a.port} -> 127.0.0.1:{a.router_port} ({MODEL}, slot {SLOT})")
     try:

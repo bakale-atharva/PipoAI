@@ -88,9 +88,10 @@ if (-not (Get-NetTCPConnection -LocalAddress $gwHost -LocalPort $gatePort -State
     # stdout, and anything reading this script's output would then wait until the gate exits
     # cmd /c strips a leading quote, so quote paths only when they contain spaces (as for LiteLLM below)
     $qq = { param($s) if ($s -match '[\s"]') { '"' + ($s -replace '"', '\"') + '"' } else { $s } }
-    $gateCmd = (& $qq $venvPyGate) + ' ' + (& $qq (Join-Path $gwDir 'local_gate.py')) + " --port $gatePort > `"$gateLog`" 2>&1"
+    $decideArg = if ($vars['PIPO_DECIDE_LOCAL'] -eq '1') { ' --decide' } else { '' }
+    $gateCmd = (& $qq $venvPyGate) + ' ' + (& $qq (Join-Path $gwDir 'local_gate.py')) + " --port $gatePort$decideArg > `"$gateLog`" 2>&1"
     Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', $gateCmd) -WorkingDirectory $gwDir -WindowStyle Hidden | Out-Null
-    Write-Host "gateway: local gate starting on ${gwHost}:${gatePort}"
+    Write-Host "gateway: local gate starting on ${gwHost}:${gatePort}$decideArg"
 }
 
 function Start-Door {

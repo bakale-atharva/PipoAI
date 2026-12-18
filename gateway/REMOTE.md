@@ -1,0 +1,52 @@
+# Remote Access to PipoAI Gateway (`remote_door` + Tailscale Funnel)
+
+Use PipoAI's gateway models from your phone or another laptop/PC over HTTPS with per-device API keys, while keeping the gateway master key and `max`'s local slot (slot 0) protected on this laptop.
+
+> **Requirement:** The laptop must be on, awake, and connected to Tailscale (`tray icon > Connect`, or `tailscale up`). If the laptop sleeps or Tailscale disconnects, remote requests fail.
+
+## Turn remote access on / off
+
+```powershell
+pwsh -File gateway\remote.ps1 -On      # expose 127.0.0.1:4100 via Tailscale Funnel :8443
+pwsh -File gateway\remote.ps1 -Off     # close Funnel :8443 (does not touch :443)
+pwsh -File gateway\remote.ps1 -Status  # show :8443 funnel status, door (:4100), and gateway (:4000)
+```
+
+`gateway\gateway.ps1` automatically starts `gateway/remote_door.py` on `127.0.0.1:4100` alongside LiteLLM (`127.0.0.1:4000`) and `local_gate.py` (`127.0.0.1:8083`).
+
+## Manage device keys
+
+Keys are random (`sk-pipo-<device>-...`), stored only as SHA-256 hashes in `~/.pipoai-brain/remote-keys.json`, and shown **once** when created.
+
+```powershell
+pwsh -File gateway\remote.ps1 -Add phone       # prints the key once in your terminal
+pwsh -File gateway\remote.ps1 -List            # lists device names, created timestamps, revoked status
+pwsh -File gateway\remote.ps1 -Revoke phone    # revokes immediately (no restart needed)
+```
+
+> **Lost or compromised device:** Revoke a lost phone's key at once with `pwsh -File gateway\remote.ps1 -Revoke phone`.
+
+## App setup (phone or another laptop)
+
+In any OpenAI-compatible client app:
+
+- **Base URL:** `https://ideapadgaming3.taila2f5f8.ts.net:8443/v1` (or the exact URL printed by `remote.ps1 -On`)
+- **API Key:** the `sk-pipo-...` key printed by `-Add`
+- **Model:** `pipo` (or any allowed model below)
+
+## Allowed models
+
+- **`pipo`** — local-first: routes through `local_gate.py` to Qwen3.5-4B on slot 1 when the fast model is loaded, slot 1 is free, and the prompt fits the local budget (~12k tokens); otherwise falls back to `sched-cloud` (Nemotron, Groq, Gemini, FreeLLM).
+- **`nemotron`**, **`nvidia-lightning`**, **`nvidia-bolt`** — NVIDIA NIM models
+- **`free`**, **`free-small`**, **`freellm`**, **`browser`** — free cloud model pools
+
+`sched`, `sched-cloud`, and the SSD-streamed `code`/`hard` models are intentionally not exposed remotely.
+
+## Limits
+
+- **Rate limit:** 30 requests per minute per device key
+- **Concurrency:** 2 in-flight requests at a time per device key
+- **Request size:** 4 MB maximum body
+- **Brute-force guard:** >10 failed auth attempts per minute across all clients triggers temporary 429s
+- **Allowed routes:** `GET /v1/models` (`/models`), `POST /v1/chat/completions` (`/chat/completions`), `POST /v1/completions` (`/completions`); all admin/UI/other routes return `404`
+- **Activity:** remote calls appear on `/brain/model` as `<device> (remote)` (e.g. `phone (remote)`).

@@ -1,6 +1,7 @@
 # Start or stop PipoAI's local free-API LiteLLM gateway on 127.0.0.1:4000/v1.
 # Usage: pwsh -File gateway\gateway.ps1 [-Stop] [-Foreground] [-TimeoutSec 60] [-Config PATH]
-# Also starts gateway/local_gate.py on :8083 for the "sched" model group (scheduled OpenClaw jobs).
+# Also starts gateway/local_gate.py on :8083 for the "sched" model group (scheduled OpenClaw jobs),
+# and gateway/remote_door.py on :4100 for per-device remote access (CORE-139).
 param([switch]$Stop, [switch]$Foreground, [int]$TimeoutSec = 60, [string]$Config = '')
 $ErrorActionPreference = 'Stop'
 

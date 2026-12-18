@@ -1,4 +1,4 @@
-"""local_gate: LiteLLM's "sched" model -> Pipopiler's fast model on slot 1, or HTTP 429 at once.
+"""local_gate: LiteLLM's "sched" and "pipo" model -> Pipopiler's fast model on slot 1, or HTTP 429 at once.
 
 Scheduled OpenClaw jobs use the gateway model "sched" (gateway/litellm.config.yaml). Its only deployment
 points here (127.0.0.1:8083). For each chat request this gate checks llama-server (:8080):
@@ -104,7 +104,7 @@ class Gate(BaseHTTPRequestHandler):
         if not self.path.rstrip("/").endswith("/chat/completions"):
             return self._reply(404, {"error": {"message": "only /v1/chat/completions"}})
         if not _inflight.acquire(blocking=False):
-            return self._refuse(429, "another scheduled job holds the local slot")
+            return self._refuse(429, "another request holds the local slot")
         try:
             try:
                 req = json.loads(body)

@@ -1,0 +1,68 @@
+# Remote Access to PipoAI Gateway (`remote_door` + Tailscale Funnel)
+
+Use PipoAI's gateway models from your phone or another laptop/PC over HTTPS with per-device API keys, while keeping the gateway master key and `max`'s local slot (slot 0) protected on this laptop.
+
+> **Requirement:** The laptop must be on, awake, and connected to Tailscale (`tray icon > Connect`, or `tailscale up`). If the laptop sleeps or Tailscale disconnects, remote requests fail.
+
+## Turn remote access on / off
+
+```powershell
+pwsh -File gateway\remote.ps1 -On      # expose 127.0.0.1:4100 via Tailscale Funnel :8443
+pwsh -File gateway\remote.ps1 -Off     # close Funnel :8443 (does not touch :443)
+pwsh -File gateway\remote.ps1 -Status  # show :8443 funnel status, door (:4100), and gateway (:4000)
+```
+
+`gateway\gateway.ps1` automatically starts `gateway/remote_door.py` on `127.0.0.1:4100` alongside LiteLLM (`127.0.0.1:4000`) and `local_gate.py` (`127.0.0.1:8083`).
+
+## Manage device keys
+
+Keys are random (`sk-pipo-<device>-...`), stored only as SHA-256 hashes in `~/.pipoai-brain/remote-keys.json`, and shown **once** when created.
+
+```powershell
+pwsh -File gateway\remote.ps1 -Add phone       # prints the key once in your terminal
+pwsh -File gateway\remote.ps1 -List            # lists device names, created timestamps, revoked status
+pwsh -File gateway\remote.ps1 -Revoke phone    # revokes immediately (no restart needed)
+```
+
+> **Lost or compromised device:** Revoke a lost phone's key at once with `pwsh -File gateway\remote.ps1 -Revoke phone`.
+
+## App setup (any device: Android, iOS, macOS, Windows, Linux)
+
+Devices do **not** need Tailscale: Funnel makes the URL public HTTPS. In any OpenAI-compatible app
+(native or in a browser), use "Custom / OpenAI-compatible provider" and set:
+
+- **Base URL:** `https://ideapadgaming3.taila2f5f8.ts.net:8443/v1` (or the exact URL printed by `remote.ps1 -On`).
+  Some apps want it without `/v1`; if `/v1/models` fails, try `https://ideapadgaming3.taila2f5f8.ts.net:8443`.
+- **API Key:** the `sk-pipo-...` key printed by `-Add`. Make one key per device (`-Add phone`, `-Add mac`, ...)
+  so one can be revoked alone.
+- **Model:** leave it empty (or `default`) for **`nvidia-lightning`**, the default: Nemotron Lightning with
+  thinking off, fast and listed first. Or pick any allowed model below. If the app can't list models, type the name.
+
+Works from browser-based apps too (web chat UIs, PWAs, extensions): the door answers CORS preflights.
+Accepted key headers: `Authorization: Bearer <key>` (any case), `X-Api-Key`, or `Api-Key`.
+
+Quick check from any terminal (macOS/Linux/Windows; `curl` ships with all three):
+
+```
+curl https://ideapadgaming3.taila2f5f8.ts.net:8443/v1/models -H "Authorization: Bearer <key>"
+```
+
+If a network blocks port 8443 (some office or school Wi-Fi), switch to mobile data.
+
+## Allowed models
+
+- **`pipo`** — local-first: routes through `local_gate.py` to Qwen3.5-4B on slot 1 when the fast model is loaded, slot 1 is free, and the prompt fits the local budget (~12k tokens); otherwise falls back to `sched-cloud` (Nemotron, Groq, Gemini, FreeLLM).
+- **`nvidia-lightning`** (default) — Nemotron 3.5 Lightning, thinking off: quick answers
+- **`nemotron`** — the same model with thinking on (streams `reasoning_content` before the answer); **`nvidia-bolt`** — NVIDIA's small fast model
+- **`free`**, **`free-small`**, **`freellm`**, **`browser`** — free cloud model pools
+
+`sched`, `sched-cloud`, and the SSD-streamed `code`/`hard` models are intentionally not exposed remotely.
+
+## Limits
+
+- **Rate limit:** 30 requests per minute per device key
+- **Concurrency:** 2 in-flight requests at a time per device key
+- **Request size:** 4 MB maximum body
+- **Brute-force guard:** >10 failed key checks per minute **from one IP** blocks that IP for a minute (other devices are unaffected)
+- **Allowed routes:** `GET /v1/models` (`/models`), `POST /v1/chat/completions` (`/chat/completions`), `POST /v1/completions` (`/completions`); all admin/UI/other routes return `404`
+- **Activity:** remote calls appear on `/brain/model` as `<device> (remote)` (e.g. `phone (remote)`).

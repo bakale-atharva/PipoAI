@@ -1204,6 +1204,8 @@ class CloudTail:
     @staticmethod
     def _who(e):
         ua, g = str(e.get("ua") or ""), str(e.get("group") or "")
+        if ua.startswith("pipo-remote/"):
+            return (ua.split("/", 1)[1][:20] + " (remote)")[:32]
         if g in ("sched", "sched-cloud"):            # cron jobs also come from OpenClaw: group first
             return "Scheduled job"
         if "OpenAI/JS" in ua:

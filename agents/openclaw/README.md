@@ -44,6 +44,8 @@ answering now, for whom, and the last few calls. `gateway/pipo_activity.py` writ
 `~/.pipoai-brain/gateway/activity.jsonl` without prompts or replies, and the probe reads that file
 while the page is open. Plan: [.plans/CLOUDVIEW.md](../../.plans/CLOUDVIEW.md).
 
+For using gateway models from your phone or another laptop via Tailscale Funnel, see [gateway/REMOTE.md](../../gateway/REMOTE.md).
+
 ## Models (phase 7)
 
 | Telegram/Discord command | Model | Typical reply |

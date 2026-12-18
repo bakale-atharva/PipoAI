@@ -64,6 +64,20 @@
             contextTokens: 28000,
             maxTokens: 4096,
           },
+          // Scheduled jobs (CORE-123): local Qwen on slot 1 when it's free, otherwise a cloud model at
+          // once (gateway/local_gate.py + litellm "sched" -> "sched-cloud"). The budget is the cloud
+          // one; a prompt too big for the local slot falls back to the cloud automatically.
+          {
+            id: "sched",
+            name: "Scheduled: local Qwen if free, else cloud (gateway)",
+            reasoning: false,
+            input: ["text"],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            compat: { supportsTools: true },
+            contextWindow: 131072,
+            contextTokens: 100000,
+            maxTokens: 8192,
+          },
         ],
       },
       llamacpp: {
@@ -140,6 +154,10 @@
         },
         "gateway/freellm": {
           alias: "freellm",
+          agentRuntime: { id: "openclaw" },
+        },
+        "gateway/sched": {
+          alias: "sched",
           agentRuntime: { id: "openclaw" },
         },
         "llamacpp/qwen3.5-4b": {

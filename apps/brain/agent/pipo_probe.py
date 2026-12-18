@@ -34,6 +34,9 @@ BRAIN_URL/api/control every 2 s for a button press, signed with BRAIN_INGEST_SEC
 result. Still no listening port: the laptop asks, the website never calls in. The probe never stops
 itself, so the page can always start things again.
 
+Scheduled tasks (the /brain/scheduled page): the probe always syncs with BRAIN_URL/api/schedules/sync,
+every 5 min with no viewers and every 3 s while private-pipo-sched has subscribers. See sched_sync.py.
+
 Run:   pipo-probe.ps1                      (hidden daemon; start-all.ps1 does this)
 Test:  python pipo_probe.py --print 30     (text map to the console for 30 s, no Pusher)
        python pipo_probe.py --json         (one frame as JSON)
@@ -60,6 +63,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gguf_map import load_map  # noqa: E402
+import sched_sync  # noqa: E402
+from sched_sync import CHANNEL as SCHED_CHANNEL, Schedules  # noqa: E402
 
 ROUTER = "http://127.0.0.1:8080"
 CHANNEL, EVENT = "private-pipo-model", "frame"
@@ -138,6 +143,9 @@ def log(msg):
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {msg}\n")
     except OSError:
         pass
+
+
+sched_sync.LOGGER = log
 
 
 def process_command_line(pid):
@@ -1169,6 +1177,16 @@ def run_daemon():
     mutex = k32.CreateMutexW(None, False, "Local\\PipoProbe")
     if ctypes.get_last_error() == 183:          # ERROR_ALREADY_EXISTS
         return
+    # it runs hidden, so stderr goes nowhere: record native crashes and Python errors in a file,
+    # and note a normal exit, so a probe that stops always says why
+    import atexit
+    import faulthandler
+    STATE.mkdir(parents=True, exist_ok=True)
+    crash = open(STATE / "probe-crash.log", "a", encoding="utf-8")
+    faulthandler.enable(crash)
+    sys.excepthook = lambda t, e, tb: log(f"crashed: {t.__name__}: {e}")
+    threading.excepthook = lambda a: log(f"thread {a.thread.name if a.thread else '?'} crashed: {a.exc_type.__name__}: {a.exc_value}")
+    atexit.register(lambda: log("exiting normally"))
     keys = [os.environ.get(k) for k in ("PUSHER_APP_ID", "PUSHER_KEY", "PUSHER_SECRET", "PUSHER_CLUSTER")]
     if not all(keys):
         log("no PUSHER_* keys in the environment; nothing to publish, exiting")
@@ -1177,10 +1195,13 @@ def run_daemon():
     probe = Probe()
     tail = RecallTail()
     control = Control(pusher)
+    sched = Schedules(pusher)
     log("started; publishing only while the channel has subscribers")
     if not control.ready:
         log("controls off: no BRAIN_URL or BRAIN_INGEST_SECRET (32+ chars); Settings shows status only")
-    watching, mem_watching, ctrl_watching, next_check, errors = False, False, False, 0.0, 0
+    if not sched.ready:
+        log("scheduled tasks off: no BRAIN_URL or BRAIN_INGEST_SECRET")
+    watching, mem_watching, ctrl_watching, sched_watching, next_check, errors = False, False, False, False, 0.0, 0
     while True:
         now = time.time()
         if now >= next_check:
@@ -1189,17 +1210,21 @@ def run_daemon():
                 w = pusher.occupied(CHANNEL)
                 mw = pusher.occupied(MEM_CHANNEL)
                 cw = pusher.occupied(CTRL_CHANNEL)
+                sw = pusher.occupied(SCHED_CHANNEL)
                 errors = 0
             except Exception as e:
                 errors += 1
                 if errors in (1, 10) or errors % 100 == 0:
                     log(f"occupancy check failed ({errors}x): {e}")
-                w = mw = cw = False
+                w = mw = cw = sw = False
                 next_check = now + min(300, 10 * errors)
             if cw != ctrl_watching:
                 ctrl_watching = cw
                 control.next_status = control.next_poll = 0
                 log("settings page open: controls on" if cw else "settings page closed: controls idle")
+            if sw != sched_watching:
+                sched_watching = sw
+                log("scheduled page open: live sync" if sw else "scheduled page closed: sync every 5 min")
             if w != watching:
                 watching = w
                 (probe.start if w else probe.stop)()
@@ -1222,8 +1247,12 @@ def run_daemon():
                 control.tick()
             except Exception as e:
                 log(f"control tick failed: {e}")
+        try:
+            sched.tick(sched_watching)
+        except Exception as e:
+            log(f"sched tick failed: {e}")
         if not watching:
-            time.sleep(0.5 if (mem_watching or ctrl_watching) else max(0.5, next_check - time.time()))
+            time.sleep(0.5 if (mem_watching or ctrl_watching or sched_watching) else max(0.5, next_check - time.time()))
             continue
         ts = time.perf_counter()
         try:

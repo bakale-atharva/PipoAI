@@ -3,6 +3,7 @@
 # Usage: pwsh -File D:\PipoAI\scripts\start-all.ps1
 $root = Split-Path $PSScriptRoot
 & (Join-Path $PSScriptRoot 'start-pipopiler.ps1')
+& pwsh -NoProfile -File (Join-Path $root 'gateway\gateway.ps1')
 openclaw gateway start
 
 # Hermes (learning engine): its gateway serves the Discord bot and Hermes's cron. It uses the fast

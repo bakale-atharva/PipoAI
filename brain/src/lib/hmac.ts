@@ -5,10 +5,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 //   X-Brain-Timestamp: unix seconds (within 5 minutes)
 //   X-Brain-Signature: sha256=<hex HMAC-SHA256(secret, "<domain><timestamp>.<body>")>
 // The domain keeps signatures for one route from working on another: ingest uses "" (the
-// original format), control uses "control.".
+// original format), control uses "control.", sched uses "sched.".
 const MAX_SKEW_S = 300;
 
-export function verifySigned(domain: "" | "control.", body: string, ts: string | null, sig: string | null): boolean {
+export function verifySigned(domain: "" | "control." | "sched.", body: string, ts: string | null, sig: string | null): boolean {
   const secret = process.env.BRAIN_INGEST_SECRET;
   if (!secret || secret.length < 32 || !ts || !sig?.startsWith("sha256=")) return false;
   const t = Number(ts);

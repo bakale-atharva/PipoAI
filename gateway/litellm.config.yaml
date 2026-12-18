@@ -1,0 +1,213 @@
+# Source-of-truth LiteLLM config for PipoAI's local free-API gateway (127.0.0.1:4000/v1).
+# No secrets live here: all keys are read from os.environ (loaded from .env.local by gateway.ps1).
+# At startup, gateway.ps1 writes gateway/logs/litellm.runtime.yaml skipping providers whose API
+# key is unset and picking the latest Nemotron 3.x/3.5 instruct model from NVIDIA's /v1/models.
+
+model_list:
+  # --- "free" group: pooled public research & browser-use driving (shuffled + failover) ---
+  - model_name: free
+    litellm_params:
+      model: openai/auto
+      api_base: os.environ/FREELLM_API_URL
+      api_key: os.environ/FREELLM_API_KEY
+      rpm: 30
+
+  - model_name: free
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 25
+
+  - model_name: free
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 15
+
+  - model_name: free
+    litellm_params:
+      model: openrouter/openrouter/free
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 18
+
+  - model_name: free
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
+      api_key: os.environ/NVIDIA_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      rpm: 30
+
+  # --- "free-small" group: fastest small models for summaries & element picking ---
+  - model_name: free-small
+    litellm_params:
+      model: openai/auto
+      api_base: os.environ/FREELLM_API_URL
+      api_key: os.environ/FREELLM_API_KEY
+      rpm: 30
+      order: 1
+
+  - model_name: free-small
+    litellm_params:
+      model: groq/llama-3.1-8b-instant
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 28
+      order: 2
+
+  - model_name: free-small
+    litellm_params:
+      model: gemini/gemini-2.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 15
+      order: 2
+
+  - model_name: free-small
+    litellm_params:
+      model: openrouter/meta-llama/llama-3.2-3b-instruct:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      rpm: 18
+      order: 3
+
+  - model_name: free-small
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-bolt-e4b
+      api_key: os.environ/NVIDIA_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      rpm: 30
+      order: 4
+
+  # --- "browser" group: drives browser-use (web__read fallback, web__do). The shuffled "free" pool
+  # timed out on browser-use's ~20 s per-request limit (2026-12-08), Nemotron finished, so it goes
+  # first (thinking off: fewer tokens per step); the others only when it fails or is cooling down.
+  - model_name: browser
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
+      api_key: os.environ/NVIDIA_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      extra_body: { chat_template_kwargs: { enable_thinking: false } }
+      rpm: 30
+      order: 1
+
+  - model_name: browser
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 25
+      order: 2
+
+  - model_name: browser
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 15
+      order: 2
+
+  - model_name: browser
+    litellm_params:
+      model: openai/auto
+      api_base: os.environ/FREELLM_API_URL
+      api_key: os.environ/FREELLM_API_KEY
+      rpm: 30
+      order: 3
+
+  # --- Chat models max can pick with /model (agents/openclaw/config/llamacpp.patch.json5) ---
+  # /model freellm: your FreeLLM router as one model (its own "auto" routing picks the backend)
+  - model_name: freellm
+    litellm_params:
+      model: openai/auto
+      api_base: os.environ/FREELLM_API_URL
+      api_key: os.environ/FREELLM_API_KEY
+
+  # /model lightning: Nemotron 3.5 Lightning with thinking off (quick replies; /model nvidia thinks)
+  - model_name: nvidia-lightning
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
+      api_key: os.environ/NVIDIA_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      extra_body: { chat_template_kwargs: { enable_thinking: false } }
+      rpm: 30
+
+  # /model bolt: Nemotron 3.5 Bolt E4B, NVIDIA's small fast model
+  - model_name: nvidia-bolt
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-bolt-e4b
+      api_key: os.environ/NVIDIA_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      rpm: 30
+
+  # --- "nemotron" group: NVIDIA API only (exact model id resolved at start/build time) ---
+  - model_name: nemotron
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
+      api_key: os.environ/NVIDIA_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      rpm: 30
+
+  # --- Scheduled OpenClaw jobs (CORE-123/124). OpenClaw job model: gateway/sched.
+  # "sched" = the local fast model through gateway/local_gate.py, which answers 429 at once when
+  # slot 1 is busy (or 503 when Pipopiler is down / the prompt is too big). router_settings.fallbacks
+  # then sends the job to "sched-cloud", so scheduled jobs run in parallel instead of queueing.
+  - model_name: sched
+    litellm_params:
+      model: openai/qwen3.5-4b
+      api_base: http://127.0.0.1:8083/v1
+      api_key: pipopiler-local
+      max_parallel_requests: 1
+      timeout: 900
+    # "busy" (429/503 from the gate) is normal here: never cool the local route down, or every
+    # scheduled job would skip local for cooldown_time after one busy moment
+    model_info:
+      cooldown_time: 0
+
+  - model_name: sched-cloud
+    litellm_params:
+      model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b
+      api_key: os.environ/NVIDIA_API_KEY
+      api_base: https://integrate.api.nvidia.com/v1
+      extra_body: { chat_template_kwargs: { enable_thinking: false } }
+      rpm: 30
+      order: 1
+
+  - model_name: sched-cloud
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 25
+      order: 2
+
+  - model_name: sched-cloud
+    litellm_params:
+      model: gemini/gemini-2.5-flash
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 15
+      order: 2
+
+  - model_name: sched-cloud
+    litellm_params:
+      model: openai/auto
+      api_base: os.environ/FREELLM_API_URL
+      api_key: os.environ/FREELLM_API_KEY
+      rpm: 30
+      order: 3
+
+router_settings:
+  # scheduled jobs: local busy / down / too small -> cloud (gateway/local_gate.py)
+  fallbacks: [{"sched": ["sched-cloud"]}]
+  context_window_fallbacks: [{"sched": ["sched-cloud"]}]
+  routing_strategy: simple-shuffle
+  num_retries: 3
+  cooldown_time: 30
+  allowed_fails: 1
+  timeout: 120
+  enable_pre_call_checks: true
+
+litellm_settings:
+  # Privacy: never log prompt bodies or completions.
+  set_verbose: false
+  json_logs: false
+  turn_off_message_logging: true
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/GATEWAY_MASTER_KEY
+  disable_spend_logs: true
+  disable_error_logs: true

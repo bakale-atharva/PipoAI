@@ -31,8 +31,23 @@
     // Tool Search stays on (default "tools" mode), but max's memory lookup is always visible:
     // as a deferred tool the 4B model never found it (tool_search ranks "graph" tools low for
     // questions like "what's my setup?"). brain__recall's schema is short (~100 tokens).
+    // Lean mode (llamacpp.patch.json5) drops these two; max needs them back:
+    // message = send a long answer in parts; automations = cron jobs for long-running tasks.
+    alsoAllow: ["message", "automations"],
     toolSearch: {
-      exclude: [{ source: "mcp", name: "brain__recall" }],
+      exclude: [
+        { source: "mcp", name: "brain__recall" },
+        // the gig finder is max's main tool for the freelance task; ~250 tokens of schema
+        { source: "mcp", name: "gigs__find" },
+        { source: "mcp", name: "gigs__details" },
+        { source: "mcp", name: "gigs__save" },
+        // parallel public research fan-out (~86 tokens of schema)
+        { source: "mcp", name: "research__fanout" },
+        // web reader (~65 tokens of schema); web__do stays deferred
+        { source: "mcp", name: "web__read" },
+        // networth and velo read-only tools are added via `scripts/openclaw-mcp-secrets.ps1 -Probe`;
+        // write tools (recording trades/cash flows, launching Velo runs) remain deferred.
+      ],
     },
   },
   agents: {

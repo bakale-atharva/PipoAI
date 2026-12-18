@@ -1,6 +1,6 @@
 # OpenClaw agent "max"
 
-[OpenClaw](https://docs.openclaw.ai) 2026.12.1 runs the agent `max`, reachable on Telegram (`@MaxMakesMoneyBot`) and Discord (`@Max`). All its models are local, served by [Pipopiler](../../Pipopiler/README.md). OpenClaw's own state lives in `~\.openclaw` and is **never committed** (it holds the gateway token and channel secrets). This folder holds only the patches and scripts that configure it.
+[OpenClaw](https://docs.openclaw.ai) 2026.12.1 runs the agent `max`, reachable on Telegram (`@MaxMakesMoneyBot`) and Discord (`@Max`). New sessions default to `gateway/nemotron` (NVIDIA Nemotron 3.5 Lightning 30B via the local LiteLLM gateway on `127.0.0.1:4000`), while local Qwen tiers remain available via `/model fast|code|hard` on [Pipopiler](../../Pipopiler/README.md). OpenClaw's own state lives in `~\.openclaw` and is **never committed** (it holds the gateway token and channel secrets). This folder holds only the patches and scripts that configure it.
 
 ## Layout
 
@@ -22,17 +22,38 @@ agents/openclaw/
 
 Changes hot-reload. Restart the gateway (`openclaw gateway restart`) for channel or plugin changes.
 
+## Scheduled jobs
+
+Use model `gateway/sched` (alias `sched`) for scheduled jobs that should run in parallel. It means
+"local Qwen if it's free, otherwise a cloud model at once":
+- `gateway/local_gate.py` sends the job to local Qwen on slot 1 only when that slot is free and the
+  prompt is estimated at 12k tokens or fewer.
+- Otherwise LiteLLM falls back to `sched-cloud` (Nemotron, then Groq or Gemini, then FreeLLM).
+- Jobs on `gateway/*` models fall back to `llamacpp/qwen3.5-4b` if the gateway itself is down.
+
+Manage jobs at `/brain/scheduled` on the Brain dashboard. From there you can:
+- set priority by drag order
+- pick each job's model
+- turn jobs on and off, run them now, edit their schedule, create and delete them
+
+Edits made while the laptop is off wait until it's back. The plan, with its known limits, is
+[.plans/SCHEDULEDTASKS.md](../../.plans/SCHEDULEDTASKS.md).
+
 ## Models (phase 7)
 
 | Telegram/Discord command | Model | Typical reply |
 |---|---|---|
-| `/model fast` (default) | Qwen3.5-4B, on GPU | seconds (16 s cold "pong", 6 s tool call) |
+| `/model nvidia` (default on `/new`) | NVIDIA Nemotron 3.5 Lightning 30B (via `127.0.0.1:4000`) | seconds |
+| `/model lightning` | Same Nemotron 3.5 Lightning, thinking off (gateway group `nvidia-lightning`) | seconds (0.4 s raw "pong") |
+| `/model bolt` | NVIDIA Nemotron 3.5 Bolt E4B, small and fast (`nvidia-bolt`, 28k budget until measured) | seconds |
+| `/model freellm` | Your FreeLLM router, `auto` (`freellm`, 28k budget: its backends vary) | seconds |
+| `/model fast` | Qwen3.5-4B, on GPU | seconds (16 s cold "pong", 6 s tool call) |
 | `/model code` | Qwen3-Coder-30B-A3B, SSD-streamed | ~2 min |
 | `/model hard` | Qwen3.6-35B-A3B, SSD-streamed, thinking | ~5 min (`/think low` ≈ 520 s on a short question) |
 
 - **Sampling** follows each vendor's recommendation; llama.cpp's defaults are generic.
 - **Switching models** costs one model load: ~8 s for fast, ~26–60 s for the big ones.
-- **`modelPolicy.allow: ["llamacpp/*"]`** keeps the chat model picker to local tiers only.
+- **`modelPolicy.allow: ["gateway/*", "llamacpp/*"]`** keeps `/model` to the gateway models (NVIDIA and FreeLLM) plus the local tiers.
 - **Lean mode** (`experimental.localModelLean`) runs deferred tools through `dispatch_action`, so that tool must **not** be denied.
 
 ## Grounding
@@ -41,7 +62,29 @@ Changes hot-reload. Restart the gateway (`openclaw gateway restart`) for channel
 - **Web search:** [Parallel's free MCP](https://github.com/parallel-web/search-mcp) (`search.parallel.ai`, no key; queries go to parallel.ai). `send_feedback` is hidden. DuckDuckGo is off, because it answers every request from Node with a bot challenge.
 - **Docs and versions:** [Context7 MCP](https://mcp.context7.com/mcp) (no key), the fallback when web search fails.
 - **Memory:** the `brain__recall` tool (local MCP server, `apps/brain/agent/recall_server.py`) searches all of max's memory in ~4 ms. It's always visible (`tools.toolSearch.exclude` in `trim.patch.json5`), costs +346 prompt tokens, and `AGENTS.md` says to check it first.
+- **Gigs:** `tools/gigs_server.py` (local MCP server) gives max `gigs__find`, `gigs__details` and `gigs__save`. They work over job feeds and APIs that allow automated access: Freelancer RSS, HN, RemoteOK, WWR, Remotive, Jobicy and Himalayas. Each gig is one line, and saved gigs go to `D:\PipoAI\out\gigs\RESEARCH.md`. Upwork, Guru and Reddit block bots. Test: `python tools/gigs_server.py --find "react, next.js"`.
+- **Parallel research:** `tools/research_server.py` (local MCP server) gives max `research__fanout(questions, depth)` (always visible). Runs up to 6 public questions concurrently (search -> optional page read -> gateway `free` summary). Privacy guard refuses emails, phone/account numbers, currency amounts, file paths, or names in `out/research-denylist.txt` and logs refusals. Test: `python tools/research_server.py --fanout "q1" "q2" "q3"`.
+- **Web reader (`web`):** `tools/web/web_server.py` (own uv venv in `tools/web/.venv`) gives max `web__read(url, goal)` (always visible) and `web__do(task, start_url)` (deferred). A local rules + `nomic-embed-text-v1.5` (`:8081`) kNN classifier (`route_examples.jsonl`) chooses Firecrawl scrape vs `browser-use` (on the gateway `browser` group: Nemotron with thinking off first, other free models as fallback; the shuffled `free` pool timed out on browser-use's ~20 s request limit). Learned outcomes go to the git-ignored `route_learned.jsonl` (they hold max's real goals and tasks); `route_examples.jsonl` stays the hand-written seed. Goals and tasks pass the same privacy guard as `research__fanout`. Gate note: `browser-use` 1.0.9 removed `max_actions_per_step` and `page_extraction_llm` in favor of its Pydantic AI `AxHelpers` REPL, so `web_server.py` wraps `AxHelpers.state` to keep the top ~40 interactive elements by nomic similarity (falling back to built-in `max=3000` limits when `:8081` is offline). No stealth plugins: CAPTCHAs/challenges stop immediately and return `"blocked"`. Built-in `web_fetch` remains as a last resort.
+- **Networth.os and Velo:** remote `streamable-http` MCP servers (`networth`, `velo`), configured from `.env.local` via `scripts/openclaw-mcp-secrets.ps1` (writes URLs and bearer tokens to `~\.openclaw\.env` and patches `openclaw.json`, never committed). Pass `-Probe` to expose read-only tools in `tools.toolSearch.exclude` while write tools (trades, cash flows, Velo runs) stay deferred; `AGENTS.md` requires confirming write actions with Atharva first.
 - **Workspace rule** (in `~\.openclaw\workspace\AGENTS.md`): on `fast`, suggest `/model hard|code` for hard tasks. For versions and releases, use web search first, then Context7, and never invent versions or dates.
+
+## Long conversations and long answers
+
+Set up on 2026-12-07. Before this, max's compaction summaries ran on the SSD-streamed hard model and timed out, so old turns were dropped without a summary and long chats stalled.
+
+- **Compaction** (`agents.defaults.compaction` in `llamacpp.patch.json5`):
+  - The GPU `fast` model always writes the summary: `model`, `thinkingLevel: "off"`.
+  - `keepRecentTokens: 12000`.
+  - A memory flush saves lasting facts to `memory/YYYY-MM-DD.md` first.
+  - `notifyUser` posts "Compacting…".
+  - Test on 2026-12-07: `openclaw sessions compact <key>` took 66 s, 29,466 → 2,158 tokens.
+- **Pruning:** `contextPruning: cache-ttl, 5m` trims, then clears, old tool results once the prompt cache is cold.
+- **Daily reset:** `session.reset` daily at 04:00, after the 03:00 brain build. Yesterday stays reachable through `brain__recall`.
+- **Long answers:**
+  - The fast model's `maxTokens` is 8192. The hard model stays at 8192, because 56k + 8k fills its 64k window.
+  - `AGENTS.md` ("Long Answers and Long Tasks") tells max to send long answers in parts with the `message` tool (`final: false`). Each part is a fresh model call, so the total length isn't capped.
+- **Long-running tasks:** the same section says to use automations with `sessionTarget: "isolated"`. Each run starts fresh and appends to a workspace file.
+- **Tools:** lean mode removes `message` and `automations`. `tools.alsoAllow` in `trim.patch.json5` brings them back.
 
 ## Channels
 

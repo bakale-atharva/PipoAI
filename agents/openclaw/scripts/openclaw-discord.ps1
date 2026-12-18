@@ -26,6 +26,10 @@ $patch = @{
         allowFrom   = @($vars.ATHARVA_DISCORD_ID)
         groupPolicy = 'allowlist'
         guilds      = @{ $vars.WORKSPACE_SERVER_ID = @{ requireMention = $true } }
+        # Only a real Discord @mention (or a reply to max) wakes max. With no mentionPatterns set,
+        # OpenClaw derives a text pattern from the agent's name, so any message containing "max"
+        # (in any channel, Hermes's included) counted as a mention.
+        mentionPatterns = @{ mode = 'deny' }
     } }
 }
 $tmp = Join-Path $env:TEMP 'openclaw-discord.patch.json'

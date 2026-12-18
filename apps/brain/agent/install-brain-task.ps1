@@ -12,7 +12,7 @@ if ($Remove) { Unregister-ScheduledTask -TaskName $name -Confirm:$false -EA 0; "
 $script = Join-Path $PSScriptRoot 'brain-build.ps1'
 $pwsh   = (Get-Command pwsh).Source
 $action = New-ScheduledTaskAction -Execute $pwsh `
-    -Argument "-NoProfile -WindowStyle Hidden -File `"$script`" -Tier fast" -WorkingDirectory $PSScriptRoot
+    -Argument "-NoProfile -WindowStyle Hidden -File `"$script`" -Tier nemotron -FallbackTier fast" -WorkingDirectory $PSScriptRoot
 $triggers = '07:00', '11:00', '15:00', '19:00', '23:00' | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
 $settings = New-ScheduledTaskSettingsSet -DontStopOnIdleEnd -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew

@@ -1,0 +1,8 @@
+[project]
+name = "pipo-gateway"
+version = "0.1.0"
+description = "Local LiteLLM proxy pooling free LLM APIs on 127.0.0.1:4000"
+requires-python = ">=3.11"
+dependencies = [
+    "litellm[proxy]>=1.72.0",
+]

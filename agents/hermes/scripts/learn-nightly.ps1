@@ -108,12 +108,12 @@ try {
         $digests | Move-Item -Destination $done
     }
 } finally {
-    # 6. full rebuild of the brain's memory graph on the hard model (apps\brain, SOPHISTICATEDMEMORY.md).
-    #    It has its own time budget and keeps the previous graph if it fails.
+    # 6. full rebuild of the brain's memory graph on NVIDIA Nemotron via the local gateway
+    #    (falls back to local -Tier hard if gateway/NVIDIA quota/key is unavailable).
     if ($runBrain) {
         $tb = Get-Date
-        & pwsh -NoProfile -File (Join-Path $repo 'apps\brain\agent\brain-build.ps1') -Tier hard -Full 2>&1 |
-            Select-Object -Last 3 | ForEach-Object { Write-Report "brain: $_" }
+        & pwsh -NoProfile -File (Join-Path $repo 'apps\brain\agent\brain-build.ps1') -Tier nemotron -FallbackTier hard -Full 2>&1 |
+            Select-Object -Last 5 | ForEach-Object { Write-Report "brain: $_" }
         Write-Report "brain build: exit $LASTEXITCODE, $([int]((Get-Date) - $tb).TotalMinutes) min"
     }
     if (-not $NoPreload) {

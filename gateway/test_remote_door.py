@@ -117,8 +117,8 @@ class RemoteDoorTests(unittest.TestCase):
             self.assertNotIn("sk-pipo-", text)
         self.tmpdir.cleanup()
 
-    def _req(self, method, path, body=None, key=None):
-        headers = {}
+    def _req(self, method, path, body=None, key=None, headers=None):
+        headers = dict(headers or {})
         data = None
         if key is not None:
             headers["Authorization"] = f"Bearer {key}"
@@ -223,6 +223,41 @@ class RemoteDoorTests(unittest.TestCase):
         for _ in range(11):
             self.assertEqual(self._req("GET", "/v1/models", key="sk-pipo-t1-nope")[0], 401)
         self.assertEqual(self._req("GET", "/v1/models", key=self.key_t1)[0], 429)
+
+    def test_12_bad_keys_from_one_ip_dont_lock_out_others(self):
+        bot = {"X-Forwarded-For": "203.0.113.9"}
+        for _ in range(11):
+            self.assertEqual(self._req("GET", "/v1/models", key="sk-pipo-t1-nope", headers=bot)[0], 401)
+        self.assertEqual(self._req("GET", "/v1/models", key=self.key_t1, headers=bot)[0], 429)
+        phone = {"X-Forwarded-For": "198.51.100.7"}
+        self.assertEqual(self._req("GET", "/v1/models", key=self.key_t1, headers=phone)[0], 200)
+        # a forged first hop doesn't help: the last hop (the one Funnel appends) is what counts
+        forged = {"X-Forwarded-For": "198.51.100.7, 203.0.113.9"}
+        self.assertEqual(self._req("GET", "/v1/models", key=self.key_t1, headers=forged)[0], 429)
+
+    def test_13_cors_preflight_and_header(self):
+        req = urllib.request.Request(f"{self.base}/v1/chat/completions", method="OPTIONS", headers={
+            "Origin": "https://some-web-chat.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization, content-type, x-stainless-os",
+        })
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            self.assertEqual(resp.status, 204)
+            self.assertEqual(resp.headers["Access-Control-Allow-Origin"], "*")
+            self.assertIn("x-stainless-os", resp.headers["Access-Control-Allow-Headers"])
+            self.assertIn("POST", resp.headers["Access-Control-Allow-Methods"])
+        self.assertEqual(len(self.upstream.recorded), 0)   # preflight never reaches LiteLLM
+        bad = urllib.request.Request(f"{self.base}/key/list", method="OPTIONS")
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(bad, timeout=5)
+        self.assertEqual(cm.exception.code, 404)
+        req2 = urllib.request.Request(f"{self.base}/v1/models", headers={"Authorization": f"Bearer {self.key_t1}"})
+        with urllib.request.urlopen(req2, timeout=5) as resp:
+            self.assertEqual(resp.headers["Access-Control-Allow-Origin"], "*")
+
+    def test_14_other_key_headers(self):
+        for h in ({"Authorization": f"bearer {self.key_t1}"}, {"X-Api-Key": self.key_t1}, {"Api-Key": self.key_t1}):
+            self.assertEqual(self._req("GET", "/v1/models", headers=h)[0], 200, h)
 
 
 if __name__ == "__main__":

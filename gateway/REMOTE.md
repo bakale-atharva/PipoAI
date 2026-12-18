@@ -26,13 +26,27 @@ pwsh -File gateway\remote.ps1 -Revoke phone    # revokes immediately (no restart
 
 > **Lost or compromised device:** Revoke a lost phone's key at once with `pwsh -File gateway\remote.ps1 -Revoke phone`.
 
-## App setup (phone or another laptop)
+## App setup (any device: Android, iOS, macOS, Windows, Linux)
 
-In any OpenAI-compatible client app:
+Devices do **not** need Tailscale: Funnel makes the URL public HTTPS. In any OpenAI-compatible app
+(native or in a browser), use "Custom / OpenAI-compatible provider" and set:
 
-- **Base URL:** `https://ideapadgaming3.taila2f5f8.ts.net:8443/v1` (or the exact URL printed by `remote.ps1 -On`)
-- **API Key:** the `sk-pipo-...` key printed by `-Add`
-- **Model:** `pipo` (or any allowed model below)
+- **Base URL:** `https://ideapadgaming3.taila2f5f8.ts.net:8443/v1` (or the exact URL printed by `remote.ps1 -On`).
+  Some apps want it without `/v1`; if `/v1/models` fails, try `https://ideapadgaming3.taila2f5f8.ts.net:8443`.
+- **API Key:** the `sk-pipo-...` key printed by `-Add`. Make one key per device (`-Add phone`, `-Add mac`, ...)
+  so one can be revoked alone.
+- **Model:** `pipo` (or any allowed model below). If the app can't list models, type the name.
+
+Works from browser-based apps too (web chat UIs, PWAs, extensions): the door answers CORS preflights.
+Accepted key headers: `Authorization: Bearer <key>` (any case), `X-Api-Key`, or `Api-Key`.
+
+Quick check from any terminal (macOS/Linux/Windows; `curl` ships with all three):
+
+```
+curl https://ideapadgaming3.taila2f5f8.ts.net:8443/v1/models -H "Authorization: Bearer <key>"
+```
+
+If a network blocks port 8443 (some office or school Wi-Fi), switch to mobile data.
 
 ## Allowed models
 
@@ -47,6 +61,6 @@ In any OpenAI-compatible client app:
 - **Rate limit:** 30 requests per minute per device key
 - **Concurrency:** 2 in-flight requests at a time per device key
 - **Request size:** 4 MB maximum body
-- **Brute-force guard:** >10 failed auth attempts per minute across all clients triggers temporary 429s
+- **Brute-force guard:** >10 failed key checks per minute **from one IP** blocks that IP for a minute (other devices are unaffected)
 - **Allowed routes:** `GET /v1/models` (`/models`), `POST /v1/chat/completions` (`/chat/completions`), `POST /v1/completions` (`/completions`); all admin/UI/other routes return `404`
 - **Activity:** remote calls appear on `/brain/model` as `<device> (remote)` (e.g. `phone (remote)`).

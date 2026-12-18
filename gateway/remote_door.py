@@ -31,9 +31,19 @@ ALLOWED_PARAMS = {"model", "messages", "prompt", "stream", "stream_options", "te
                   "seed", "tools", "tool_choice", "parallel_tool_calls", "response_format",
                   "logprobs", "top_logprobs"}
 MAX_BODY = 4 * 1024 * 1024                          # 4 MB (room for an image or two)
+REPLY_TIMEOUT_S = 900                               # = the "pipo"/"sched" deployment timeout in litellm.config.yaml
 PER_KEY_RPM = 30
 PER_KEY_CONCURRENT = 2
-BAD_AUTH_LIMIT = 10                                 # failed key checks per minute, all clients together
+BAD_AUTH_LIMIT = 10                                 # failed key checks per minute, per client IP
+# Browser-based clients (web chat apps, PWAs on iOS/Android, extensions) send a CORS preflight first.
+# Auth is a bearer key, never a cookie, so any origin may call; the key is what protects the door.
+CORS_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Max-Age": "600",
+}
+CORS_DEFAULT_HEADERS = "Authorization, Content-Type, X-Api-Key, Api-Key"
+_CORS_REQ_HEADERS_RE = re.compile(r"^[A-Za-z0-9-]+(\s*,\s*[A-Za-z0-9-]+)*$")   # e.g. OpenAI SDK's x-stainless-*
 
 _DEVICE_RE = re.compile(r"^[a-z0-9-]{1,20}$")
 _GET_ROUTES = {"/v1/models", "/models"}
@@ -152,7 +162,7 @@ class DoorServer(ThreadingHTTPServer):
         self.key_store = KeyStore(keys_path)
         self.master_key = master_key
         self.state_lock = threading.Lock()
-        self.bad_auth_times = deque()
+        self.bad_auth_times = {}   # client ip -> deque of failed-auth times
         self.rpm_times = {}
         self.inflight = {}
         super().__init__(server_address, handler_class)
@@ -163,6 +173,40 @@ class Door(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def end_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        super().end_headers()
+
+    def _client_ip(self):
+        # Tailscale Funnel's proxy appends the real client to X-Forwarded-For; take the last hop it added
+        # (earlier entries come from the client and can be forged). Without it, the socket address.
+        xff = self.headers.get("X-Forwarded-For") or ""
+        hops = [h.strip() for h in xff.split(",") if h.strip()]
+        return hops[-1][:64] if hops else self.client_address[0]
+
+    def _api_key(self):
+        # "Authorization: Bearer <key>" (any case), or X-Api-Key / Api-Key as some apps send
+        auth = (self.headers.get("Authorization") or "").strip()
+        if auth[:7].lower() == "bearer ":
+            return auth[7:].strip()
+        return (self.headers.get("X-Api-Key") or self.headers.get("Api-Key") or "").strip()
+
+    def do_OPTIONS(self):
+        """CORS preflight: no auth (browsers never send credentials on it); allows only our routes."""
+        path = self._clean_path()
+        if path not in _GET_ROUTES and path not in _POST_ROUTES:
+            self.close_connection = True
+            return self._error(404, "not found", "invalid_request_error")
+        req = (self.headers.get("Access-Control-Request-Headers") or "").strip()
+        allow = req if req and len(req) <= 1000 and _CORS_REQ_HEADERS_RE.match(req) else CORS_DEFAULT_HEADERS
+        self.send_response(204)
+        for k, v in CORS_HEADERS.items():
+            if k != "Access-Control-Allow-Origin":   # end_headers adds it
+                self.send_header(k, v)
+        self.send_header("Access-Control-Allow-Headers", allow)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _reply(self, code, obj):
         body = json.dumps(obj).encode("utf-8")
@@ -182,19 +226,22 @@ class Door(BaseHTTPRequestHandler):
 
     def _authorize(self, now):
         srv = self.server
+        ip = self._client_ip()
+        cutoff = now - 60.0
         with srv.state_lock:
-            cutoff = now - 60.0
-            while srv.bad_auth_times and srv.bad_auth_times[0] < cutoff:
-                srv.bad_auth_times.popleft()
-            if len(srv.bad_auth_times) > BAD_AUTH_LIMIT:
+            # per client IP, so bots probing the public URL can't lock your own devices out
+            for k in [k for k, dq in srv.bad_auth_times.items() if not dq or dq[-1] < cutoff]:
+                del srv.bad_auth_times[k]
+            bad = srv.bad_auth_times.get(ip)
+            while bad and bad[0] < cutoff:
+                bad.popleft()
+            if bad and len(bad) > BAD_AUTH_LIMIT:
                 return None, (429, "too many bad keys, wait a minute", "rate_limit_error")
 
-        auth = self.headers.get("Authorization") or ""
-        token = auth[7:].strip() if auth.startswith("Bearer ") else ""
-        device = srv.key_store.authenticate(token)
+        device = srv.key_store.authenticate(self._api_key())
         if not device:
             with srv.state_lock:
-                srv.bad_auth_times.append(now)
+                srv.bad_auth_times.setdefault(ip, deque()).append(now)
             return None, (401, "invalid or missing API key", "authentication_error")
 
         with srv.state_lock:
@@ -255,9 +302,13 @@ class Door(BaseHTTPRequestHandler):
             conn.close()
 
     def _forward_post(self, device, path, body, stream):
-        conn = http.client.HTTPConnection(UPSTREAM[0], self.server.upstream_port, timeout=30)
+        # 10 s to connect; then up to REPLY_TIMEOUT_S for the reply. A non-streaming reply only starts
+        # when the model has finished, and a local answer or a cloud fallback chain can take minutes.
+        conn = http.client.HTTPConnection(UPSTREAM[0], self.server.upstream_port, timeout=10)
         sent = False
         try:
+            conn.connect()
+            conn.sock.settimeout(REPLY_TIMEOUT_S)
             headers = {
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self.server.master_key}",

@@ -1,5 +1,15 @@
 # CORE-123 / 124 / 129: Scheduled tasks in parallel, with fallback, and a Scheduled page
 
+Status: built 2026-12-18 on branch feat/scheduled-tasks. Changes from this plan made while building:
+- The gate also refuses prompts estimated over 12k tokens (`--max-prompt-tokens`), and drops a local
+  attempt that sends nothing for 100 s. A full OpenClaw prompt (~18k tokens with tool schemas)
+  took minutes to prefill locally, so OpenClaw jobs normally run on the cloud model.
+- The `sched` route has `model_info.cooldown_time: 0`.
+- `gateway.ps1` starts the gate with `cmd /c` and unquoted paths.
+- `create` passes `--agent max`.
+- `setModel` to a local model uses `--clear-fallbacks`.
+- OpenClaw ops report plain result text.
+
 ## Context
 
 Scheduled jobs (OpenClaw cron jobs for agent `max`, plus two Windows Scheduled Tasks) can't run at the

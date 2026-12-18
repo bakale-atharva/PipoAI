@@ -22,6 +22,23 @@ agents/openclaw/
 
 Changes hot-reload. Restart the gateway (`openclaw gateway restart`) for channel or plugin changes.
 
+## Scheduled jobs
+
+Use model `gateway/sched` (alias `sched`) for scheduled jobs that should run in parallel. It means
+"local Qwen if it's free, otherwise a cloud model at once":
+- `gateway/local_gate.py` sends the job to local Qwen on slot 1 only when that slot is free and the
+  prompt is estimated at 12k tokens or fewer.
+- Otherwise LiteLLM falls back to `sched-cloud` (Nemotron, then Groq or Gemini, then FreeLLM).
+- Jobs on `gateway/*` models fall back to `llamacpp/qwen3.5-4b` if the gateway itself is down.
+
+Manage jobs at `/brain/scheduled` on the Brain dashboard. From there you can:
+- set priority by drag order
+- pick each job's model
+- turn jobs on and off, run them now, edit their schedule, create and delete them
+
+Edits made while the laptop is off wait until it's back. The plan, with its known limits, is
+[.plans/SCHEDULEDTASKS.md](../../.plans/SCHEDULEDTASKS.md).
+
 ## Models (phase 7)
 
 | Telegram/Discord command | Model | Typical reply |

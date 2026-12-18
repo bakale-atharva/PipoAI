@@ -1233,12 +1233,29 @@ class CloudTail:
                 self._up = False
         return self._up
 
+    OPENCLAW_JSON = Path.home() / ".openclaw" / "openclaw.json"
+
+    def _agent_model(self):
+        """max's configured model (agents.defaults.model.primary, or max's own override), read at most once a minute."""
+        now = time.time()
+        if now - getattr(self, "_agent_at", 0) > 60:
+            self._agent_at = now
+            try:
+                agents = json.loads(self.OPENCLAW_JSON.read_text(encoding="utf-8")).get("agents") or {}
+                mine = next((a for a in agents.get("list") or [] if a.get("id") == "max"), {}) or {}
+                m = mine.get("model") or (agents.get("defaults") or {}).get("model")
+                self._agent = str((m.get("primary") if isinstance(m, dict) else m) or "")[:80] or None
+            except (OSError, ValueError, AttributeError):
+                pass
+        return getattr(self, "_agent", None)
+
     def snapshot(self):
         def base(e):
             return {"group": str(e.get("group") or "")[:24], "model": self._model(e), "provider": self._provider(e),
                     "local": bool(e.get("local")), "who": self._who(e)}
         live = sorted(self.live.values(), key=lambda e: e.get("t", 0), reverse=True)[:6]
         return {"up": self._gateway_up(),
+                "agent": self._agent_model(),
                 "live": [dict(base(e), since=e["t"]) for e in live],
                 "recent": [dict(base(e), t=e["t"], ok=bool(e.get("ok")), ms=e.get("ms"), ttft_ms=e.get("ttft_ms"),
                                 out=e.get("out"), err=(str(e["err"])[:40] if e.get("err") else None))

@@ -77,6 +77,7 @@ export default function Scheduled({ pusherKey, cluster }: { pusherKey?: string; 
   const [ops, setOps] = useState<SchedOp[]>([]);
   const [results, setResults] = useState<SchedResult[]>([]);
   const [opKey, setOpKey] = useState<Record<string, string>>({}); // op id -> task key, to show each task's last result
+  const [opName, setOpName] = useState<Record<string, string>>({}); // create op id -> new task's name
   const [now, setNow] = useState(() => Date.now());
   const [conn, setConn] = useState<"connecting" | "subscribed" | "denied" | "error">("connecting");
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +93,7 @@ export default function Scheduled({ pusherKey, cluster }: { pusherKey?: string; 
       setOps(j.ops ?? []);
       setResults(j.results ?? []);
       setOpKey((m) => ({ ...m, ...Object.fromEntries((j.ops as SchedOp[]).flatMap((o) => ("key" in o ? [[o.id, o.key]] : []))) }));
+      setOpName((m) => ({ ...m, ...Object.fromEntries((j.ops as SchedOp[]).flatMap((o) => (o.kind === "create" ? [[o.id, o.name]] : []))) }));
       setLoaded(true);
     } catch (e) {
       setError(`Couldn't load the schedules: ${(e as Error).message}`);
@@ -143,6 +145,7 @@ export default function Scheduled({ pusherKey, cluster }: { pusherKey?: string; 
       // the server drops older ops this one replaces; mirror that so badges don't pile up
       setOps((m) => [...m.filter((o) => !(o.kind === op.kind && (op.kind === "reorder" || ("key" in o && "key" in op && o.key === op.key && (op.kind === "setModel" || op.kind === "setCron" || op.kind === "setTimes"))))), op]);
       if ("key" in op) setOpKey((m) => ({ ...m, [op.id]: op.key }));
+      if (op.kind === "create") setOpName((m) => ({ ...m, [op.id]: op.name }));
       return true;
     } catch (e) {
       setError(`Couldn't send that: ${(e as Error).message}`);
@@ -184,8 +187,16 @@ export default function Scheduled({ pusherKey, cluster }: { pusherKey?: string; 
   };
 
   const resultFor = (key: string) => results.find((r) => opKey[r.id] === key);
-  const loose = results.filter((r) => !opKey[r.id]).slice(0, 3);
-  const creates = ops.filter((o) => o.kind === "create");
+  // New tasks, from Create until their row arrives: queued/applying, then created-but-not-in-the-snapshot-yet.
+  // Ok create results show as placeholder rows and a "Just created" badge, not as loose result lines.
+  const ocNames = new Set(allOc.map((j) => j.name));
+  const madeOk = results.filter((r) => r.kind === "create" && r.ok && opName[r.id]);
+  const placeholders = [
+    ...ops.flatMap((o) => (o.kind === "create" ? [{ id: o.id, name: o.name, created: false }] : [])),
+    ...madeOk.filter((r) => !ocNames.has(opName[r.id]) && now - r.at < 60_000).map((r) => ({ id: r.id, name: opName[r.id], created: true })),
+  ];
+  const fresh = new Set(madeOk.filter((r) => now - r.at < 120_000).map((r) => opName[r.id]));
+  const loose = results.filter((r) => !opKey[r.id] && !(r.kind === "create" && r.ok)).slice(0, 3);
 
   return (
     <FadeIn>
@@ -222,11 +233,6 @@ export default function Scheduled({ pusherKey, cluster }: { pusherKey?: string; 
           </div>
         )}
 
-        {creates.map((o) => (
-          <div key={o.id} className="data mb-2 text-[11px] tracking-[0.1em] text-muted-foreground uppercase">
-            {o.kind === "create" ? o.name : ""} · {online ? "APPLYING…" : "QUEUED · APPLIES WHEN THE LAPTOP IS BACK"}
-          </div>
-        ))}
         {loose.map((r) => (
           <ResultLine key={r.id} r={r} now={now} />
         ))}
@@ -257,11 +263,27 @@ export default function Scheduled({ pusherKey, cluster }: { pusherKey?: string; 
                   pend={pendingFor(ops, job.key)}
                   reorderPending={!!orderKeys}
                   result={resultFor(job.key)}
+                  fresh={fresh.has(job.name)}
                   send={send}
                   move={move}
                 />
               ))}
-              {!ocJobs.length && <p className="border-b border-rule py-4 text-[13px] text-muted-foreground">No OpenClaw jobs.</p>}
+              {placeholders.map((p) => (
+                <div key={p.id} role="row" className="border-b border-rule bg-tile py-4">
+                  <div role="cell" className="flex flex-wrap items-center gap-3 px-2">
+                    <span aria-hidden className="size-[7px] animate-pulse rounded-full bg-[var(--holo-2)]" />
+                    <span className="text-[15px] font-semibold tracking-[-0.01em]">{p.name}</span>
+                    <span role="status" className="data text-[10px] tracking-[0.1em] text-[var(--holo-2)] uppercase">
+                      {p.created
+                        ? "Created · loading its row…"
+                        : online
+                          ? "Creating on the laptop…"
+                          : "Queued · created when the laptop is back"}
+                    </span>
+                  </div>
+                </div>
+              ))}
+              {!ocJobs.length && !placeholders.length && <p className="border-b border-rule py-4 text-[13px] text-muted-foreground">No OpenClaw jobs.</p>}
             </div>
           </DragDropProvider>
         )}
@@ -437,7 +459,7 @@ function ModelSelect({ value, models, onChange, disabled, allowDefault, label }:
   );
 }
 
-function OcRow({ job, index, last, now, online, models, pend, reorderPending, result, send, move }: {
+function OcRow({ job, index, last, now, online, models, pend, reorderPending, result, fresh, send, move }: {
   job: SchedJob;
   index: number;
   last: number;
@@ -447,6 +469,7 @@ function OcRow({ job, index, last, now, online, models, pend, reorderPending, re
   pend: Pend;
   reorderPending: boolean;
   result?: SchedResult;
+  fresh: boolean;
   send: Send;
   move: (from: number, to: number) => void;
 }) {
@@ -501,6 +524,7 @@ function OcRow({ job, index, last, now, online, models, pend, reorderPending, re
         <div role="cell" className="min-w-0 flex-1 basis-56">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[15px] font-semibold tracking-[-0.01em]">{job.name}</span>
+            {fresh && <span className={`${BADGE} border-[var(--holo-2)] text-[var(--holo-2)]`}>Just created</span>}
             {index === 0 && <span className={BADGE}>First claim on local</span>}
             {job.managed && <span className={BADGE}>Managed</span>}
             {job.schedule.kind === "every" && (
@@ -677,6 +701,7 @@ function NewTask({ models, deliveries, onCreate }: { models: SchedModel[]; deliv
   const [model, setModel] = useState(AUTO_MODEL);
   const [deliverTo, setDeliverTo] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const ids = { name: useId(), msg: useId(), expr: useId(), tz: useId(), to: useId() };
 
   const submit = async () => {
@@ -686,7 +711,12 @@ function NewTask({ models, deliveries, onCreate }: { models: SchedModel[]; deliv
     if (!CRON5.test(e)) return setErr("Use 5 cron fields: minute hour day month weekday, e.g. 0 7 * * *");
     if (tz.trim() && !TZ.test(tz.trim())) return setErr("Timezone looks like Asia/Kolkata");
     setErr(null);
-    await onCreate({ kind: "create", name: name.trim(), message: message.trim(), expr: e, tz: tz.trim(), model, deliverTo: deliverTo || null });
+    setBusy(true);
+    try {
+      await onCreate({ kind: "create", name: name.trim(), message: message.trim(), expr: e, tz: tz.trim(), model, deliverTo: deliverTo || null });
+    } finally {
+      setBusy(false);
+    }
     setName("");
     setMessage("");
     setExpr("");
@@ -742,8 +772,8 @@ function NewTask({ models, deliveries, onCreate }: { models: SchedModel[]; deliv
       </div>
       {err && <p className="mt-3 text-[13px] text-destructive">{err}</p>}
       <div className="mt-4">
-        <button type="button" onClick={() => void submit()} className="data inverted h-8 px-3 text-[12px] uppercase">
-          Create task
+        <button type="button" disabled={busy} onClick={() => void submit()} className="data inverted h-8 px-3 text-[12px] uppercase disabled:opacity-60">
+          {busy ? "Creating…" : "Create task"}
         </button>
       </div>
     </Frame>

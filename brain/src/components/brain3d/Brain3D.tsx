@@ -103,6 +103,9 @@ export default function Brain3D({
             linear
             gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
             camera={{ fov: 35, near: 0.1, far: 60, position: [0, 1.1, 6.4] }}
+            // in PiP, measure with that window's own ResizeObserver: the main tab's never sees the PiP
+            // window resize or its styles load, so the canvas kept a stale size and the sphere sat off-centre
+            resize={hostWindow ? { polyfill: (hostWindow as Window & typeof globalThis).ResizeObserver } : undefined}
             frameloop={hostWindow ? "never" : !visible ? "never" : paused ? "demand" : "always"}
             onPointerMissed={() => setHover(null)}
           >

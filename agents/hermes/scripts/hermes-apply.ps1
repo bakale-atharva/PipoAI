@@ -26,6 +26,30 @@ function Invoke-Hermes([string[]]$HermesArgs) {
     if ($LASTEXITCODE) { throw "hermes $($HermesArgs -join ' ') failed: $out" }
 }
 
+# 0. the LiteLLM gateway's key (providers.pipo-gateway reads it via key_env) goes into
+#    Hermes's own .env, from .env.local or ~/.pipoai-brain/gateway.key. Never printed.
+$repo = Split-Path (Split-Path (Split-Path $PSScriptRoot))
+. (Join-Path $repo 'scripts\env.ps1')
+$envVars = try { Read-PipoEnv } catch { @{} }
+$keyFile = Join-Path $env:USERPROFILE '.pipoai-brain\gateway.key'
+$gwKey = if ($envVars['GATEWAY_MASTER_KEY']) { $envVars['GATEWAY_MASTER_KEY'] } elseif (Test-Path $keyFile) { (Get-Content $keyFile -Raw).Trim() } else { '' }
+if (-not $gwKey) { throw 'No gateway key: start the gateway once (gateway\gateway.ps1) so it creates ~/.pipoai-brain/gateway.key' }
+$hEnv = Join-Path $env:HERMES_HOME '.env'
+if ($DryRun) { Write-Host "would set GATEWAY_MASTER_KEY in $hEnv (value not shown)" }
+else {
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $found = $false
+    if (Test-Path $hEnv) {
+        foreach ($l in Get-Content $hEnv) {
+            if ($l -match '^\s*GATEWAY_MASTER_KEY\s*=') { if (-not $found) { $lines.Add("GATEWAY_MASTER_KEY=$gwKey"); $found = $true } }
+            else { $lines.Add($l) }
+        }
+    }
+    if (-not $found) { $lines.Add("GATEWAY_MASTER_KEY=$gwKey") }
+    Set-Content $hEnv $lines -Encoding utf8
+}
+Remove-Variable gwKey
+
 # 1. plain config keys
 foreach ($k in $sets.Keys) { Invoke-Hermes @('config', 'set', $k, $sets[$k]) }
 

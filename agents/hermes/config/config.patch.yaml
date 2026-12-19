@@ -29,13 +29,20 @@ providers.pipopiler-hard.extra_body.temperature: 0.6
 providers.pipopiler-hard.extra_body.top_p: 0.95
 providers.pipopiler-hard.extra_body.top_k: 20
 providers.pipopiler-hard.extra_body.min_p: 0
-model.provider: pipopiler
-model.default: qwen3.5-4b
-model.base_url: http://127.0.0.1:8080/v1
-model.context_length: 65536
+# --- Default model: Nemotron through the LiteLLM gateway, same as max ---------------------
+# The gateway's key is never written here: hermes-apply.ps1 copies GATEWAY_MASTER_KEY into
+# $HERMES_HOME\.env and key_env names it. Back to local: provider pipopiler, default qwen3.5-4b,
+# base_url :8080, context_length 65536.
+providers.pipo-gateway.base_url: http://127.0.0.1:4000/v1
+providers.pipo-gateway.key_env: GATEWAY_MASTER_KEY
+providers.pipo-gateway.request_timeout_seconds: 600
+model.provider: pipo-gateway
+model.default: nemotron
+model.base_url: http://127.0.0.1:4000/v1
+model.context_length: 131072
 agent.reasoning_effort: none
 
-# --- No cloud models, no extra model runs on the one shared slot ----------------------
+# --- No outside logins, no extra model runs -------------------------------------------
 # Never borrow the Claude Code / Codex logins (single-use refresh tokens; no cloud models).
 auth.adopt_external_logins: false
 # Hermes's job is to LEARN (it writes skills that get published to max), so the learning

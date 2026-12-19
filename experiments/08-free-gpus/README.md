@@ -4,6 +4,9 @@ Benchmarks PipoAI's **hard** (`Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf`) and **code** (`
 
 See [`RESEARCH.md`](RESEARCH.md) for platform quotas, disk limits, and terms-of-service notes.
 
+> **Status (2026-12-19): stopped by the owner after the desk research.** The notebooks were never run, so
+> there are no `results-*.json` and no `REPORT.md`. See section 4 for what comes next.
+
 ---
 
 ## 1. Run on Kaggle (`kaggle_bench.ipynb`)

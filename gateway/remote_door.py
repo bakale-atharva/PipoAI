@@ -41,8 +41,10 @@ RESPONSES_PARAMS = {"model", "input", "instructions", "stream", "stream_options"
 MAX_BODY = 4 * 1024 * 1024                          # 4 MB (room for an image or two)
 DEFAULT_MODEL = "nvidia-lightning"                  # Nemotron Lightning, thinking off: used when a request names no model
 REPLY_TIMEOUT_S = 900                              # = the "pipo"/"sched" deployment timeout in litellm.config.yaml
-PER_KEY_RPM = 30
-PER_KEY_CONCURRENT = 2
+# A coding agent (Codex) calls every 2-3 s and sends some requests in parallel; local-code also holds one
+# open for ~50 s while it loads. 30/min and 2 at once made Codex give up with "exceeded retry limit".
+PER_KEY_RPM = 120
+PER_KEY_CONCURRENT = 6
 BAD_AUTH_LIMIT = 10                                 # failed key checks per minute, per client IP
 # Browser-based clients (web chat apps, PWAs on iOS/Android, extensions) send a CORS preflight first.
 # Auth is a bearer key, never a cookie, so any origin may call; the key is what protects the door.
@@ -384,6 +386,8 @@ class Door(BaseHTTPRequestHandler):
             if authed_device:
                 device = authed_device
             if err:
+                if err[0] == 429:
+                    model = "(" + err[1] + ")"   # which limit: per-minute, concurrent, bad keys
                 self.close_connection = True
                 status = self._error(*err)
                 return

@@ -321,8 +321,10 @@ function Cloud({ f, now }: { f: ProbeFrame; now: number }) {
       </h2>
       <div role="table" aria-label="Running on the cloud now">
         <div role="row" className={`${CLOUD_HEAD} ${cols}`}>
-          <span role="columnheader" className="sr-only">
-            Live
+          {/* the cell stays in the grid (sr-only is absolutely positioned, which took it out and slid
+              "Running now" into the 12px dot column); only its text is hidden */}
+          <span role="columnheader">
+            <span className="sr-only">Live</span>
           </span>
           <span role="columnheader">Running now</span>
           <span role="columnheader">Group</span>

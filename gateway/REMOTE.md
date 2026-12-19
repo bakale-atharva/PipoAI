@@ -93,8 +93,9 @@ Any model name the door doesn't know (an app's own, e.g. `gpt-5.6-sol`) goes to 
 
 ## Limits
 
-- **Rate limit:** 30 requests per minute per device key
-- **Concurrency:** 2 in-flight requests at a time per device key
+- **Rate limit:** 120 requests per minute per device key (a coding agent calls every few seconds)
+- **Concurrency:** 6 in-flight requests at a time per device key
+- A refused request's limit is named in `gateway/logs/remote-door.log`, e.g. `(too many concurrent requests)  429`
 - **Request size:** 4 MB maximum body
 - **Brute-force guard:** >10 failed key checks per minute **from one IP** blocks that IP for a minute (other devices are unaffected)
 - **Allowed routes:** `GET /v1/models` (`/models`), `POST /v1/chat/completions` (`/chat/completions`), `POST /v1/completions` (`/completions`), `POST /v1/responses` (`/responses`); all admin/UI/other routes return `404`

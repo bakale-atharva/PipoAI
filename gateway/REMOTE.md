@@ -64,22 +64,32 @@ If a network blocks port 8443 (some office or school Wi-Fi), switch to mobile da
 
 ## Codex (on a Mac or any other device)
 
-Codex only speaks the Responses API (`/v1/responses`), which the door passes through. In `~/.codex/config.toml`:
+Works for the Codex CLI and the Codex panel in the ChatGPT app. Codex only speaks the Responses API
+(`/v1/responses`), which the door passes through. Its model picker reads Codex's own catalog format, not
+`/v1/models`, so the door also serves a catalog of our models at `/v1/codex/models` (built by
+`gateway/codex_catalog.py` into `gateway/codex/pipo-models.json`).
 
-```toml
-model_provider = "pipo"
-model = "nemotron"            # or local-code, nvidia-lightning, ...
+1. Download the model list once (and again whenever models change):
+   ```bash
+   curl -o ~/.codex/pipo-models.json https://ideapadgaming3.taila2f5f8.ts.net:8443/v1/codex/models -H "Authorization: Bearer <key>"
+   ```
+2. `~/.codex/config.toml` (GUI apps don't read `~/.zshrc`, so the key goes in the file; `chmod 600` it):
+   ```toml
+   model_provider = "pipo"
+   model = "nemotron"
+   model_catalog_json = "/Users/<you>/.codex/pipo-models.json"
 
-[model_providers.pipo]
-name = "PipoAI"
-base_url = "https://ideapadgaming3.taila2f5f8.ts.net:8443/v1"
-env_key = "PIPO_KEY"
-wire_api = "responses"
-stream_idle_timeout_ms = 300000   # local-code can take ~50 s to load before the first token
-```
+   [model_providers.pipo]
+   name = "PipoAI"
+   base_url = "https://ideapadgaming3.taila2f5f8.ts.net:8443/v1"
+   experimental_bearer_token = "<key>"
+   wire_api = "responses"
+   stream_idle_timeout_ms = 300000   # local-code can take ~50 s to load before the first token
+   ```
+3. Quit and reopen the app (or start `codex`). The picker shows only PipoAI's models.
 
-Then `export PIPO_KEY=<the device's sk-pipo key>` (e.g. in `~/.zshrc`) and run `codex`. Switch models
-inside Codex with `/model`, or per run with `codex -m local-code`.
+Any model name the door doesn't know (an app's own, e.g. `gpt-5.6-sol`) goes to the default,
+`nvidia-lightning`, instead of failing. Only `sched`/`sched-cloud` are refused.
 
 ## Limits
 

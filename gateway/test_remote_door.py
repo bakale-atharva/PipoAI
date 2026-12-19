@@ -290,6 +290,28 @@ class RemoteDoorTests(unittest.TestCase):
         # other /v1/responses/* paths (retrieve, delete, cancel) stay closed
         self.assertEqual(self._req("GET", "/v1/responses/resp_1", key=self.key_t1)[0], 404)
 
+    def test_17_unknown_model_goes_to_default(self):
+        # ChatGPT/Codex pickers send their own names; those go to the default, sched stays refused
+        status, _ = self._req("POST", "/v1/responses", body={"model": "gpt-5.6-sol", "input": "hi"}, key=self.key_t1)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.upstream.recorded[-1]["body"]["model"], remote_door.DEFAULT_MODEL)
+        self.assertEqual(self._req("POST", "/v1/chat/completions", body={"model": "sched-cloud", "messages": []}, key=self.key_t1)[0], 403)
+        self.assertEqual(self._req("POST", "/v1/chat/completions", body={"model": ["x"], "messages": []}, key=self.key_t1)[0], 403)
+
+    def test_18_codex_catalog(self):
+        old = remote_door.CODEX_CATALOG
+        try:
+            remote_door.CODEX_CATALOG = Path(self.tmpdir.name) / "cat.json"
+            self.assertEqual(self._req("GET", "/v1/codex/models?client_version=1.0")[0], 401)   # key needed
+            self.assertEqual(self._req("GET", "/v1/codex/models", key=self.key_t1)[0], 404)     # not built
+            remote_door.CODEX_CATALOG.write_text('{"models": [{"slug": "nemotron"}]}', encoding="utf-8")
+            status, raw = self._req("GET", "/v1/codex/models?client_version=1.0", key=self.key_t1)
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(raw)["models"][0]["slug"], "nemotron")
+            self.assertEqual(len(self.upstream.recorded), 0)   # served by the door, never LiteLLM
+        finally:
+            remote_door.CODEX_CATALOG = old
+
     def test_14_other_key_headers(self):
         for h in ({"Authorization": f"bearer {self.key_t1}"}, {"X-Api-Key": self.key_t1}, {"Api-Key": self.key_t1}):
             self.assertEqual(self._req("GET", "/v1/models", headers=h)[0], 200, h)

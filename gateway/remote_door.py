@@ -26,7 +26,7 @@ KEYS = Path.home() / ".pipoai-brain" / "remote-keys.json"
 LOG = Path(__file__).resolve().parent / "logs" / "remote-door.log"
 ALLOWED_MODELS = {"pipo", "free", "free-small", "nemotron", "nvidia-lightning", "nvidia-bolt",
                   "freellm", "browser", "local-code", "local-hard"}
-                  # not "sched"/"sched-cloud": scheduled jobs' own routes
+BLOCKED_MODELS = {"sched", "sched-cloud"}           # scheduled jobs' own routes: 403, never remapped
 ALLOWED_PARAMS = {"model", "messages", "prompt", "stream", "stream_options", "temperature", "top_p",
                   "max_tokens", "max_completion_tokens", "stop", "presence_penalty", "frequency_penalty",
                   "seed", "tools", "tool_choice", "parallel_tool_calls", "response_format",
@@ -55,7 +55,9 @@ CORS_DEFAULT_HEADERS = "Authorization, Content-Type, X-Api-Key, Api-Key"
 _CORS_REQ_HEADERS_RE = re.compile(r"^[A-Za-z0-9-]+(\s*,\s*[A-Za-z0-9-]+)*$")   # e.g. OpenAI SDK's x-stainless-*
 
 _DEVICE_RE = re.compile(r"^[a-z0-9-]{1,20}$")
-_GET_ROUTES = {"/v1/models", "/models"}
+CODEX_CATALOG = Path(__file__).resolve().parent / "codex" / "pipo-models.json"   # built by codex_catalog.py
+_CATALOG_ROUTE = "/v1/codex/models"                 # Codex's model_catalog_url: fills its model picker
+_GET_ROUTES = {"/v1/models", "/models", _CATALOG_ROUTE}
 _RESPONSES_ROUTES = {"/v1/responses", "/responses"}
 _POST_ROUTES = {"/v1/chat/completions", "/chat/completions", "/v1/completions", "/completions"} | _RESPONSES_ROUTES
 _LOG_LOCK = threading.Lock()
@@ -387,6 +389,14 @@ class Door(BaseHTTPRequestHandler):
                 return
             acquired = True
 
+            if method == "GET" and path == _CATALOG_ROUTE:
+                try:
+                    data = json.loads(CODEX_CATALOG.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    status = self._error(404, "no Codex catalog; run gateway/codex_catalog.py", "invalid_request_error")
+                    return
+                status = self._reply(200, data)
+                return
             if method == "GET":
                 status = self._handle_models(device, path)
                 return
@@ -416,7 +426,12 @@ class Door(BaseHTTPRequestHandler):
                 req_model = req["model"] = DEFAULT_MODEL
             if isinstance(req_model, str) and req_model:
                 model = req_model
-            if req_model not in ALLOWED_MODELS:
+            if isinstance(req_model, str) and req_model not in ALLOWED_MODELS and req_model not in BLOCKED_MODELS:
+                # an app's own model name (ChatGPT/Codex picker: "gpt-5.6-sol", ...): use our default
+                # instead of failing. Only the scheduled jobs' routes are refused outright.
+                req_model = req["model"] = DEFAULT_MODEL
+                model = f"{model}->{DEFAULT_MODEL}"[:60]
+            if not isinstance(req_model, str) or req_model not in ALLOWED_MODELS:
                 allowed_list = ", ".join(sorted(ALLOWED_MODELS))
                 status = self._error(403, f"model not allowed; use one of: {allowed_list}", "permission_error")
                 return

@@ -55,8 +55,31 @@ If a network blocks port 8443 (some office or school Wi-Fi), switch to mobile da
 - **`nvidia-lightning`** (default) — Nemotron 3.5 Lightning, thinking off: quick answers
 - **`nemotron`** — the same model with thinking on (streams `reasoning_content` before the answer); **`nvidia-bolt`** — NVIDIA's small fast model
 - **`free`**, **`free-small`**, **`freellm`**, **`browser`** — free cloud model pools
+- **`local-code`** (Qwen3-Coder-30B-A3B) and **`local-hard`** (Qwen3.6-35B-A3B) — the laptop's big local
+  models. Pipopiler holds one model at a time, so the first call loads it from the SSD (~50 s before the
+  first token) and unloads the fast model; `pipo` and scheduled jobs go to the cloud until it's back.
+  Reload it with `Invoke-RestMethod http://127.0.0.1:8080/models/load -Method Post -ContentType 'application/json' -Body '{"model":"qwen3.5-4b"}'`.
 
-`sched`, `sched-cloud`, and the SSD-streamed `code`/`hard` models are intentionally not exposed remotely.
+`sched` and `sched-cloud` (the scheduled jobs' own routes) are not exposed remotely.
+
+## Codex (on a Mac or any other device)
+
+Codex only speaks the Responses API (`/v1/responses`), which the door passes through. In `~/.codex/config.toml`:
+
+```toml
+model_provider = "pipo"
+model = "nemotron"            # or local-code, nvidia-lightning, ...
+
+[model_providers.pipo]
+name = "PipoAI"
+base_url = "https://ideapadgaming3.taila2f5f8.ts.net:8443/v1"
+env_key = "PIPO_KEY"
+wire_api = "responses"
+stream_idle_timeout_ms = 300000   # local-code can take ~50 s to load before the first token
+```
+
+Then `export PIPO_KEY=<the device's sk-pipo key>` (e.g. in `~/.zshrc`) and run `codex`. Switch models
+inside Codex with `/model`, or per run with `codex -m local-code`.
 
 ## Limits
 
@@ -64,5 +87,5 @@ If a network blocks port 8443 (some office or school Wi-Fi), switch to mobile da
 - **Concurrency:** 2 in-flight requests at a time per device key
 - **Request size:** 4 MB maximum body
 - **Brute-force guard:** >10 failed key checks per minute **from one IP** blocks that IP for a minute (other devices are unaffected)
-- **Allowed routes:** `GET /v1/models` (`/models`), `POST /v1/chat/completions` (`/chat/completions`), `POST /v1/completions` (`/completions`); all admin/UI/other routes return `404`
+- **Allowed routes:** `GET /v1/models` (`/models`), `POST /v1/chat/completions` (`/chat/completions`), `POST /v1/completions` (`/completions`), `POST /v1/responses` (`/responses`); all admin/UI/other routes return `404`
 - **Activity:** remote calls appear on `/brain/model` as `<device> (remote)` (e.g. `phone (remote)`).

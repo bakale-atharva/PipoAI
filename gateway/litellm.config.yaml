@@ -170,6 +170,30 @@ model_list:
     model_info:
       cooldown_time: 0
 
+  # --- The laptop's big local models, straight to Pipopiler (router mode, :8080). Pipopiler keeps one
+  # model loaded at a time (ModelsMax 1), so a call here unloads the fast model; "pipo"/"sched" then
+  # fall back to the cloud, or load it back, until the swap settles. Slow first token (load from SSD),
+  # no fallback: you asked for this model, so you get it or an error. max stays on Nemotron.
+  - model_name: local-code
+    litellm_params:
+      model: openai/qwen3-coder-30b-a3b
+      api_base: http://127.0.0.1:8080/v1
+      api_key: pipopiler-local
+      max_parallel_requests: 1
+      timeout: 1800
+    model_info:
+      cooldown_time: 0
+
+  - model_name: local-hard
+    litellm_params:
+      model: openai/qwen3.6-35b-a3b
+      api_base: http://127.0.0.1:8080/v1
+      api_key: pipopiler-local
+      max_parallel_requests: 1
+      timeout: 1800
+    model_info:
+      cooldown_time: 0
+
   - model_name: sched-cloud
     litellm_params:
       model: nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b

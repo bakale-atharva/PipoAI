@@ -33,3 +33,12 @@ See [`RESEARCH.md`](RESEARCH.md) for platform quotas, disk limits, and terms-of-
 ## 3. After both runs
 
 Once `results-kaggle.json` and `results-colab.json` are saved in `experiments/08-free-gpus/`, generate `REPORT.md` comparing laptop vs. Kaggle vs. Colab against the rule of thumb in `.plans/FREEGPUS.md`.
+
+---
+
+## 4. Note for Antigravity: what comes after this benchmark (from the owner, 2026-12-19)
+
+The free GPUs will **not** be used to run the laptop's current models faster. After this benchmark, the
+plan is to run **better, more powerful local models** on them than the laptop can hold. Because Kaggle
+gives only about **30 GPU hours a week**, they run **on demand, only when a task needs one**, never left on.
+Don't build anything for this yet; wait for the owner's plan.

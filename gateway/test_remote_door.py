@@ -261,6 +261,35 @@ class RemoteDoorTests(unittest.TestCase):
             self.assertEqual(self._req("POST", "/v1/chat/completions", body=body, key=self.key_t1)[0], 200)
             self.assertEqual(self.upstream.recorded[-1]["body"]["model"], "nvidia-lightning")
 
+    def test_16_responses_api(self):
+        # Codex speaks only /v1/responses: allowed, Responses fields kept, everything else stripped
+        body = {
+            "model": "nemotron",
+            "instructions": "be brief",
+            "input": [{"role": "user", "content": [{"type": "input_text", "text": "hi"}]}],
+            "tools": [{"type": "function", "name": "shell", "parameters": {"type": "object"}}],
+            "reasoning": {"effort": "low"}, "store": False, "include": [], "prompt_cache_key": "abc",
+            "previous_response_id": "resp_1", "background": True, "api_base": "http://evil.example",
+            "messages": [{"role": "user", "content": "smuggled"}],
+        }
+        status, _ = self._req("POST", "/v1/responses", body=body, key=self.key_t1)
+        self.assertEqual(status, 200)
+        rec = self.upstream.recorded[-1]
+        self.assertEqual(rec["path"], "/v1/responses")
+        for kept in ("instructions", "input", "tools", "reasoning", "store", "include", "prompt_cache_key"):
+            self.assertIn(kept, rec["body"])
+        for gone in ("previous_response_id", "background", "api_base", "messages"):
+            self.assertNotIn(gone, rec["body"])
+        self.assertEqual(rec["body"]["user"], "t1")
+        self.assertEqual(rec["headers"]["authorization"], "Bearer test-master")
+        # same model rule and streaming as chat
+        self.assertEqual(self._req("POST", "/responses", body={"model": "sched", "input": "hi"}, key=self.key_t1)[0], 403)
+        status, raw = self._req("POST", "/v1/responses", body={"model": "pipo", "input": "hi", "stream": True}, key=self.key_t1)
+        self.assertEqual(status, 200)
+        self.assertIn(b"[DONE]", raw)
+        # other /v1/responses/* paths (retrieve, delete, cancel) stay closed
+        self.assertEqual(self._req("GET", "/v1/responses/resp_1", key=self.key_t1)[0], 404)
+
     def test_14_other_key_headers(self):
         for h in ({"Authorization": f"bearer {self.key_t1}"}, {"X-Api-Key": self.key_t1}, {"Api-Key": self.key_t1}):
             self.assertEqual(self._req("GET", "/v1/models", headers=h)[0], 200, h)

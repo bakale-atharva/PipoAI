@@ -25,11 +25,19 @@ UPSTREAM = ["127.0.0.1", 4000]                      # LiteLLM
 KEYS = Path.home() / ".pipoai-brain" / "remote-keys.json"
 LOG = Path(__file__).resolve().parent / "logs" / "remote-door.log"
 ALLOWED_MODELS = {"pipo", "free", "free-small", "nemotron", "nvidia-lightning", "nvidia-bolt",
-                  "freellm", "browser"}             # not "sched"/"sched-cloud": scheduled jobs' own routes
+                  "freellm", "browser", "local-code", "local-hard"}
+                  # not "sched"/"sched-cloud": scheduled jobs' own routes
 ALLOWED_PARAMS = {"model", "messages", "prompt", "stream", "stream_options", "temperature", "top_p",
                   "max_tokens", "max_completion_tokens", "stop", "presence_penalty", "frequency_penalty",
                   "seed", "tools", "tool_choice", "parallel_tool_calls", "response_format",
                   "logprobs", "top_logprobs"}
+# OpenAI's Responses API (/v1/responses): what Codex and other newer agents send. LiteLLM turns it
+# into a chat call for our groups. No previous_response_id / background / conversation: those need
+# responses stored on the gateway, and spend logs are off.
+RESPONSES_PARAMS = {"model", "input", "instructions", "stream", "stream_options", "temperature", "top_p",
+                    "max_output_tokens", "tools", "tool_choice", "parallel_tool_calls", "reasoning",
+                    "text", "include", "store", "prompt_cache_key", "truncation", "max_tool_calls",
+                    "top_logprobs"}
 MAX_BODY = 4 * 1024 * 1024                          # 4 MB (room for an image or two)
 DEFAULT_MODEL = "nvidia-lightning"                  # Nemotron Lightning, thinking off: used when a request names no model
 REPLY_TIMEOUT_S = 900                              # = the "pipo"/"sched" deployment timeout in litellm.config.yaml
@@ -48,7 +56,8 @@ _CORS_REQ_HEADERS_RE = re.compile(r"^[A-Za-z0-9-]+(\s*,\s*[A-Za-z0-9-]+)*$")   #
 
 _DEVICE_RE = re.compile(r"^[a-z0-9-]{1,20}$")
 _GET_ROUTES = {"/v1/models", "/models"}
-_POST_ROUTES = {"/v1/chat/completions", "/chat/completions", "/v1/completions", "/completions"}
+_RESPONSES_ROUTES = {"/v1/responses", "/responses"}
+_POST_ROUTES = {"/v1/chat/completions", "/chat/completions", "/v1/completions", "/completions"} | _RESPONSES_ROUTES
 _LOG_LOCK = threading.Lock()
 
 
@@ -412,7 +421,8 @@ class Door(BaseHTTPRequestHandler):
                 status = self._error(403, f"model not allowed; use one of: {allowed_list}", "permission_error")
                 return
 
-            clean = {k: v for k, v in req.items() if k in ALLOWED_PARAMS}
+            params = RESPONSES_PARAMS if path in _RESPONSES_ROUTES else ALLOWED_PARAMS
+            clean = {k: v for k, v in req.items() if k in params}
             clean["user"] = device
             forward_body = json.dumps(clean).encode("utf-8")
             status = self._forward_post(device, path, forward_body, bool(clean.get("stream")))
